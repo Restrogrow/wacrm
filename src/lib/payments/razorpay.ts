@@ -73,12 +73,14 @@ export interface RazorpayCreds {
   keyId: string
   keySecret: string
   webhookSecret: string
+  /** Razorpay's webhook entity id, if we auto-created it; null for manually configured webhooks. */
+  webhookId: string | null
 }
 
 export async function loadRazorpayCreds(db: SupabaseClient, accountId: string): Promise<RazorpayCreds | null> {
   const { data } = await db
     .from('razorpay_credentials')
-    .select('key_id, key_secret_enc, webhook_secret_enc')
+    .select('key_id, key_secret_enc, webhook_secret_enc, webhook_id')
     .eq('account_id', accountId)
     .maybeSingle()
   if (!data) return null
@@ -87,6 +89,7 @@ export async function loadRazorpayCreds(db: SupabaseClient, accountId: string): 
       keyId: data.key_id as string,
       keySecret: decrypt(data.key_secret_enc as string),
       webhookSecret: decrypt(data.webhook_secret_enc as string),
+      webhookId: (data.webhook_id as string | null) ?? null,
     }
   } catch {
     return null
@@ -124,6 +127,50 @@ async function call(creds: Pick<RazorpayCreds, 'keyId' | 'keySecret'>, path: str
 /** Cheap read-only call that proves the key id + secret work. */
 export async function verifyRazorpayCredentials(creds: Pick<RazorpayCreds, 'keyId' | 'keySecret'>): Promise<void> {
   await call(creds, '/payment_links?count=1')
+}
+
+// ---------- webhooks (auto-configured, no manual dashboard paste) ----------
+
+/** The only events payment-link status tracking needs. */
+export const RAZORPAY_WEBHOOK_EVENTS = ['payment_link.paid', 'payment_link.expired', 'payment_link.cancelled', 'payment.failed'] as const
+
+/**
+ * Create the webhook on Razorpay's side via their standard Webhooks API
+ * (works with a normal key id/secret — no Partner/OAuth app needed).
+ * Throws RazorpayError on failure; callers should treat that as
+ * non-fatal and fall back to the manual paste-it-yourself flow.
+ */
+export async function createWebhook(
+  creds: Pick<RazorpayCreds, 'keyId' | 'keySecret'>,
+  args: { url: string; secret: string; alertEmail: string },
+): Promise<{ id: string }> {
+  const json = (await call(creds, '/webhooks', {
+    method: 'POST',
+    body: { url: args.url, alert_email: args.alertEmail, secret: args.secret, events: RAZORPAY_WEBHOOK_EVENTS },
+  })) as { id?: string }
+  if (!json.id) throw new RazorpayError('Razorpay did not return a webhook id.')
+  return { id: json.id }
+}
+
+/** Push a freshly generated secret to the webhook we created earlier — no manual re-paste. */
+export async function updateWebhookSecret(
+  creds: Pick<RazorpayCreds, 'keyId' | 'keySecret'>,
+  webhookId: string,
+  args: { url: string; secret: string; alertEmail: string },
+): Promise<void> {
+  await call(creds, `/webhooks/${encodeURIComponent(webhookId)}`, {
+    method: 'PATCH',
+    body: { url: args.url, alert_email: args.alertEmail, secret: args.secret, events: RAZORPAY_WEBHOOK_EVENTS },
+  })
+}
+
+/** Best effort: remove the webhook we created when disconnecting. */
+export async function deleteWebhook(creds: Pick<RazorpayCreds, 'keyId' | 'keySecret'>, webhookId: string): Promise<void> {
+  try {
+    await call(creds, `/webhooks/${encodeURIComponent(webhookId)}`, { method: 'DELETE' })
+  } catch {
+    /* key may have been rotated/revoked on Razorpay's side — nothing we can do */
+  }
 }
 
 export interface CreatedLink {

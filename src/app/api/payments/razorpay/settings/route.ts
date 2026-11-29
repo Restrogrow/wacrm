@@ -20,9 +20,13 @@ import { publicOrigin } from '@/lib/public-origin'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import {
   RazorpayError,
+  createWebhook,
+  deleteWebhook,
   encryptSecret,
   generateWebhookSecret,
+  loadRazorpayCreds,
   maskKeyId,
+  updateWebhookSecret,
   verifyRazorpayCredentials,
 } from '@/lib/payments/razorpay'
 
@@ -33,7 +37,7 @@ export async function GET() {
     const ctx = await getCurrentAccount()
     const { data, error } = await supabaseAdmin()
       .from('razorpay_credentials')
-      .select('key_id')
+      .select('key_id, webhook_id')
       .eq('account_id', ctx.accountId)
       .maybeSingle()
     // Table missing (migration 064 not applied) reads as "not available".
@@ -43,6 +47,7 @@ export async function GET() {
       connected: !!data,
       key_id_masked: data ? maskKeyId(data.key_id as string) : null,
       webhook_url: webhookUrl(),
+      webhook_auto: !!data?.webhook_id,
     })
   } catch (err) {
     return toErrorResponse(err)
@@ -73,6 +78,24 @@ export async function PUT(request: Request) {
     }
 
     const webhookSecret = generateWebhookSecret()
+
+    // Try to configure the webhook ourselves — the merchant should
+    // never have to paste a URL/secret into Razorpay's dashboard. Not
+    // fatal if it fails (wrong plan, API hiccup): they can still send
+    // payment links, just without live status updates until they set
+    // the webhook up by hand, same as before this existed.
+    let webhookId: string | null = null
+    try {
+      const { data: { user } } = await ctx.supabase.auth.getUser()
+      const created = await createWebhook(
+        { keyId, keySecret },
+        { url: webhookUrl(), secret: webhookSecret, alertEmail: user?.email ?? 'support@repeatgrow.com' },
+      )
+      webhookId = created.id
+    } catch (err) {
+      console.error('[razorpay] auto webhook creation failed, falling back to manual:', err)
+    }
+
     const { error } = await supabaseAdmin()
       .from('razorpay_credentials')
       .upsert(
@@ -81,6 +104,7 @@ export async function PUT(request: Request) {
           key_id: keyId,
           key_secret_enc: encryptSecret(keySecret),
           webhook_secret_enc: encryptSecret(webhookSecret),
+          webhook_id: webhookId,
           connected_by: ctx.userId,
           updated_at: new Date().toISOString(),
         },
@@ -97,7 +121,9 @@ export async function PUT(request: Request) {
       connected: true,
       key_id_masked: maskKeyId(keyId),
       webhook_url: webhookUrl(),
-      webhook_secret: webhookSecret,
+      webhook_auto: webhookId !== null,
+      // Only sent when auto-setup failed — the UI needs it for the manual paste fallback.
+      webhook_secret: webhookId === null ? webhookSecret : undefined,
     })
   } catch (err) {
     return toErrorResponse(err)
@@ -110,7 +136,25 @@ export async function POST(request: Request) {
     const b = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
     if (b.action !== 'regenerate_secret') return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
 
+    const existing = await loadRazorpayCreds(supabaseAdmin(), ctx.accountId)
+    if (!existing) return NextResponse.json({ error: 'Connect Razorpay first.' }, { status: 400 })
+
     const webhookSecret = generateWebhookSecret()
+    let webhookAuto = false
+    if (existing.webhookId) {
+      try {
+        const { data: { user } } = await ctx.supabase.auth.getUser()
+        await updateWebhookSecret(
+          { keyId: existing.keyId, keySecret: existing.keySecret },
+          existing.webhookId,
+          { url: webhookUrl(), secret: webhookSecret, alertEmail: user?.email ?? 'support@repeatgrow.com' },
+        )
+        webhookAuto = true
+      } catch (err) {
+        console.error('[razorpay] pushing new webhook secret failed, falling back to manual:', err)
+      }
+    }
+
     const { data, error } = await supabaseAdmin()
       .from('razorpay_credentials')
       .update({ webhook_secret_enc: encryptSecret(webhookSecret), updated_at: new Date().toISOString() })
@@ -118,7 +162,11 @@ export async function POST(request: Request) {
       .select('account_id')
       .maybeSingle()
     if (error || !data) return NextResponse.json({ error: 'Connect Razorpay first.' }, { status: 400 })
-    return NextResponse.json({ webhook_url: webhookUrl(), webhook_secret: webhookSecret })
+    return NextResponse.json({
+      webhook_url: webhookUrl(),
+      webhook_auto: webhookAuto,
+      webhook_secret: webhookAuto ? undefined : webhookSecret,
+    })
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -127,6 +175,10 @@ export async function POST(request: Request) {
 export async function DELETE() {
   try {
     const ctx = await requireRole('admin')
+    const existing = await loadRazorpayCreds(supabaseAdmin(), ctx.accountId)
+    if (existing?.webhookId) {
+      await deleteWebhook({ keyId: existing.keyId, keySecret: existing.keySecret }, existing.webhookId)
+    }
     const { error } = await supabaseAdmin().from('razorpay_credentials').delete().eq('account_id', ctx.accountId)
     if (error) return NextResponse.json({ error: 'Could not disconnect.' }, { status: 500 })
     await recordAudit({ accountId: ctx.accountId, actorUserId: ctx.userId, action: 'integration.disconnected', targetType: 'integration', targetId: 'razorpay' })

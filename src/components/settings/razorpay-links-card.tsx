@@ -4,10 +4,10 @@
 // Orders & payments → Razorpay payment links
 //
 // Admins connect their own Razorpay account (Key ID + Key Secret). Agents
-// then send a payment link from any chat. After connecting, the page
-// shows the webhook URL and a webhook secret ONCE: paste both into
-// Razorpay (Account & Settings → Webhooks) so payments update the chat.
-// API: /api/payments/razorpay/settings.
+// then send a payment link from any chat. We configure the webhook via
+// Razorpay's own API automatically (no manual dashboard paste) — the
+// "paste this into Razorpay" panel below only shows up as a fallback if
+// that auto-setup call fails. API: /api/payments/razorpay/settings.
 // ============================================================
 
 import { useEffect, useState } from 'react';
@@ -25,6 +25,7 @@ interface Status {
   connected: boolean;
   key_id_masked: string | null;
   webhook_url: string;
+  webhook_auto?: boolean;
 }
 
 function CopyField({ label, value }: { label: string; value: string }) {
@@ -88,18 +89,26 @@ export function RazorpayLinksCard() {
         toast.error(j.error ?? 'Could not connect Razorpay.');
         return;
       }
-      setStatus({ available: true, connected: true, key_id_masked: j.key_id_masked, webhook_url: j.webhook_url });
-      setReveal({ url: j.webhook_url, secret: j.webhook_secret });
+      setStatus({ available: true, connected: true, key_id_masked: j.key_id_masked, webhook_url: j.webhook_url, webhook_auto: j.webhook_auto });
+      if (j.webhook_auto) {
+        setReveal(null);
+        toast.success('Razorpay connected — webhook configured automatically.');
+      } else {
+        setReveal({ url: j.webhook_url, secret: j.webhook_secret });
+        toast.success('Razorpay connected.');
+      }
       setKeyId('');
       setKeySecret('');
-      toast.success('Razorpay connected.');
     } finally {
       setBusy(false);
     }
   }
 
   async function regenerate() {
-    if (!window.confirm('Create a new webhook secret? You must paste it into Razorpay, or payments will stop updating.')) return;
+    const warning = status?.webhook_auto
+      ? 'Create a new webhook secret? It will be pushed to Razorpay automatically.'
+      : 'Create a new webhook secret? You must paste it into Razorpay, or payments will stop updating.';
+    if (!window.confirm(warning)) return;
     setBusy(true);
     try {
       const res = await fetch('/api/payments/razorpay/settings', {
@@ -112,7 +121,12 @@ export function RazorpayLinksCard() {
         toast.error(j.error ?? 'Could not create a new secret.');
         return;
       }
-      setReveal({ url: j.webhook_url, secret: j.webhook_secret });
+      if (j.webhook_auto) {
+        setStatus((s) => (s ? { ...s, webhook_auto: true } : s));
+        toast.success('New webhook secret pushed to Razorpay.');
+      } else {
+        setReveal({ url: j.webhook_url, secret: j.webhook_secret });
+      }
     } finally {
       setBusy(false);
     }
@@ -169,7 +183,9 @@ export function RazorpayLinksCard() {
 
             {reveal ? (
               <div className="space-y-3 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4">
-                <p className="text-sm font-semibold text-foreground">Finish setup in Razorpay (copy this now, the secret is shown only once)</p>
+                <p className="text-sm font-semibold text-foreground">
+                  Couldn&apos;t set up the webhook automatically — finish it in Razorpay (copy this now, the secret is shown only once)
+                </p>
                 <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
                   <li>Razorpay Dashboard → Account &amp; Settings → Webhooks → Add new webhook.</li>
                   <li>Paste the webhook URL and the secret below.</li>
@@ -181,6 +197,10 @@ export function RazorpayLinksCard() {
                   I&apos;ve saved it in Razorpay
                 </Button>
               </div>
+            ) : status.webhook_auto ? (
+              <p className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-700 dark:text-emerald-400">
+                <Check className="size-4 shrink-0" /> Webhook configured automatically — nothing to paste into Razorpay.
+              </p>
             ) : (
               <CopyField label="Webhook URL (paste in Razorpay → Webhooks)" value={status.webhook_url} />
             )}
