@@ -48,6 +48,7 @@ interface StoreInfo {
   shop_name: string | null;
   connection_type: 'oauth' | 'webhook';
   default_country_code: string;
+  storefront_domain: string | null;
   status: 'active' | 'disconnected';
   last_event_at: string | null;
   created_at: string;
@@ -191,6 +192,7 @@ export function ShopifySettings() {
   const [shopInput, setShopInput] = useState('');
   const [secretInput, setSecretInput] = useState('');
   const [countryCode, setCountryCode] = useState('91');
+  const [storefrontDomain, setStorefrontDomain] = useState('');
   const [testPhone, setTestPhone] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -214,6 +216,7 @@ export function ShopifySettings() {
       setStore(json.store);
       setSync(json.sync ?? null);
       setCountryCode(json.store?.default_country_code ?? '91');
+      setStorefrontDomain(json.store?.storefront_domain ?? '');
       setActivity(json.events ?? []);
       // Group the flat step rows back into a sequence per event. Rows
       // arrive already ordered by (event, step_order); events with no
@@ -358,6 +361,22 @@ export function ShopifySettings() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ default_country_code: countryCode }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) toast.error(json.error ?? 'Could not save');
+      else toast.success('Saved');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveStorefrontDomain() {
+    setBusy('storefront');
+    try {
+      const res = await fetch('/api/integrations/shopify', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storefront_domain: storefrontDomain }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) toast.error(json.error ?? 'Could not save');
@@ -590,6 +609,40 @@ export function ShopifySettings() {
                     size="sm"
                     onClick={saveCountryCode}
                     disabled={busy === 'country'}
+                  >
+                    Save
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5 sm:max-w-sm">
+              <Label
+                htmlFor="shopify-storefront-domain"
+                className="text-muted-foreground text-xs"
+              >
+                Storefront domain for product links sent on WhatsApp
+              </Label>
+              <p className="text-muted-foreground text-xs">
+                {store.connection_type === 'webhook'
+                  ? `Leave blank to use ${store.shop_domain}. Set this if customers browse your store on a custom domain instead — product links and cards the AI chatbot sends will use it.`
+                  : 'Optional — only needed if product links should use a different domain than what Shopify reports.'}
+              </p>
+              <div className="flex gap-2">
+                <Input
+                  id="shopify-storefront-domain"
+                  value={storefrontDomain}
+                  onChange={(e) => setStorefrontDomain(e.target.value)}
+                  disabled={readOnly}
+                  className="flex-1"
+                  placeholder="yourstore.com"
+                />
+                {!readOnly && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={saveStorefrontDomain}
+                    disabled={busy === 'storefront'}
                   >
                     Save
                   </Button>

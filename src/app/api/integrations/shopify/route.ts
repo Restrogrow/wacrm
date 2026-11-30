@@ -36,7 +36,7 @@ export async function GET() {
       db
         .from('shopify_stores')
         .select(
-          'shop_domain, shop_name, connection_type, ingest_token, default_country_code, status, last_event_at, created_at'
+          'shop_domain, shop_name, connection_type, ingest_token, default_country_code, storefront_domain, status, last_event_at, created_at'
         )
         .eq('account_id', ctx.accountId)
         .maybeSingle(),
@@ -101,6 +101,7 @@ export async function GET() {
             shop_name: store.shop_name,
             connection_type: store.connection_type,
             default_country_code: store.default_country_code,
+            storefront_domain: store.storefront_domain,
             status: store.status,
             last_event_at: store.last_event_at,
             created_at: store.created_at,
@@ -118,25 +119,49 @@ export async function GET() {
   }
 }
 
+/** Bare host only — no scheme, no path, no port tricks. Empty string clears it. */
+function parseDomain(raw: unknown): string | null | 'invalid' {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  const host = s.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+  return /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host) ? host : 'invalid';
+}
+
 export async function PATCH(request: Request) {
   try {
     const ctx = await requireRole('admin');
     const body = (await request.json().catch(() => null)) as {
       default_country_code?: unknown;
+      storefront_domain?: unknown;
     } | null;
-    const code = String(body?.default_country_code ?? '').replace(/\D/g, '');
-    if (!/^\d{1,4}$/.test(code)) {
-      return NextResponse.json(
-        { error: 'Country code must be 1–4 digits, e.g. 91' },
-        { status: 400 }
-      );
+
+    const updates: Record<string, string | null> = { updated_at: new Date().toISOString() };
+
+    if (body && 'default_country_code' in body) {
+      const code = String(body.default_country_code ?? '').replace(/\D/g, '');
+      if (!/^\d{1,4}$/.test(code)) {
+        return NextResponse.json(
+          { error: 'Country code must be 1–4 digits, e.g. 91' },
+          { status: 400 }
+        );
+      }
+      updates.default_country_code = code;
     }
+
+    if (body && 'storefront_domain' in body) {
+      const domain = parseDomain(body.storefront_domain);
+      if (domain === 'invalid') {
+        return NextResponse.json(
+          { error: 'Enter a plain domain, e.g. zerocodeclothing.com (no https:// or trailing path)' },
+          { status: 400 }
+        );
+      }
+      updates.storefront_domain = domain;
+    }
+
     const { error } = await supabaseAdmin()
       .from('shopify_stores')
-      .update({
-        default_country_code: code,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updates)
       .eq('account_id', ctx.accountId);
     if (error) {
       return NextResponse.json({ error: 'Failed to save' }, { status: 500 });
