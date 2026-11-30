@@ -38,6 +38,8 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'invitations/[token]/peek/route.ts': 'invite preview by unguessable token, rate limited per IP',
   'v1/connect/token/route.ts': 'OAuth-style code exchange with client secret, rate limited',
   'demo-login/route.ts': 'public "demo / demo" login; credentials only in server env for a sample-data account, rate limited per IP, off when env unset',
+  'e2e/login/route.ts':
+    "signed-in e2e test flows can't pass Turnstile headlessly, so this mints a session the same way admin \"login as\" does (generateLink + verifyOtp). Gated by a secret header checked with timingSafeEqual, 404s unless E2E_LOGIN_SECRET and E2E_LOGIN_EMAIL are both set (never on the deployed production server, only local/CI test runs), rate limited per IP, and can only ever sign in as that one hardcoded test-account email — never an arbitrary one",
   'widget/[publicId]/route.ts': 'public website-widget config for visitors; returns only a non-sensitive subset, rate limited per IP',
   'widget/[publicId]/event/route.ts': 'public website-widget impression/click counter; no visitor data stored, rate limited per IP+widget',
   'demo-request/route.ts': 'public demo request form; honeypot, validation and rate limit per IP, writes with the service role',

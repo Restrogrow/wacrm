@@ -1,12 +1,22 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Load .env.local the same way `next start`/`next dev` do — Playwright
+// itself is a standalone Node process and doesn't pick this up for
+// free. Safe to skip in CI, which sets its own (dummy) env vars and has
+// no .env.local file.
+try {
+  process.loadEnvFile('.env.local')
+} catch {
+  /* no .env.local (e.g. CI) — rely on whatever's already in process.env */
+}
+
 // End-to-end tests (e2e/). By default they start the production build
 // with `next start` on port 3100, so run `npm run build` first.
 // Point E2E_BASE_URL at a running site (e.g. staging) to skip that.
 //
-// Tests that need a signed-in user only run when E2E_EMAIL and
-// E2E_PASSWORD are set. Use a dedicated test account, never a real
-// customer's.
+// Tests that need a signed-in user only run when E2E_LOGIN_EMAIL and
+// E2E_LOGIN_SECRET are set. Use a dedicated test account, never a real
+// customer's — see e2e/signed-in.spec.ts and src/app/api/e2e/login.
 const PORT = 3100
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`
 
