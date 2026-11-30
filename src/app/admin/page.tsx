@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Activity, FileText, Handshake, RefreshCw, Mail, ShieldCheck, Sparkles } from 'lucide-react';
+import { Activity, BadgeIndianRupee, FileText, Handshake, RefreshCw, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 
 import { loadAdminDashboard } from '@/lib/admin/dashboard';
 import { formatDelta } from '@/lib/admin/time';
@@ -51,6 +51,14 @@ export default async function PlatformAdminPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 self-start">
+          <Link
+            href="/admin/revenue"
+            prefetch={false}
+            className="border-border text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm"
+          >
+            <BadgeIndianRupee className="size-3.5" />
+            Revenue
+          </Link>
           <Link
             href="/admin/security"
             prefetch={false}
