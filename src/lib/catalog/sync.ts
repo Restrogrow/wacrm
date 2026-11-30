@@ -147,6 +147,91 @@ async function fetchShopifyPublic(domain: string): Promise<{ rows: SyncProduct[]
   return { rows: rows.slice(0, MAX_SYNC_PRODUCTS), truncated }
 }
 
+// ---------- Shopify collections (public /collections.json, no credentials) ----------
+//
+// Shopify's public storefront exposes real collection membership the
+// same way it exposes products — no Admin API/OAuth needed, which
+// matters because most manually-connected stores (connection_type !=
+// 'oauth') never grant that. Synced into catalog_collections with
+// source='shopify' so it never collides with a merchant's own
+// hand-built "Best sellers"-style list, and a re-sync only ever
+// replaces membership it owns.
+
+interface ShopifyPublicCollection {
+  handle: string
+  title: string
+}
+
+export interface SyncedCollection {
+  name: string
+  retailerIds: string[]
+}
+
+async function fetchShopifyPublicCollections(domain: string): Promise<SyncedCollection[]> {
+  const collections: ShopifyPublicCollection[] = []
+  for (let page = 1; page <= 20; page++) {
+    const { status, json } = await getJson<{ collections?: ShopifyPublicCollection[] }>(`https://${domain}/collections.json?limit=250&page=${page}`)
+    if (status !== 200 || !json || !Array.isArray(json.collections) || !json.collections.length) break
+    collections.push(...json.collections)
+    if (json.collections.length < 250) break
+  }
+
+  const result: SyncedCollection[] = []
+  for (const col of collections) {
+    const name = col.title?.trim().slice(0, 24)
+    if (!name) continue
+    const retailerIds = new Set<string>()
+    for (let page = 1; page <= 10; page++) {
+      const { status, json } = await getJson<{ products?: ShopifyPublicProduct[] }>(
+        `https://${domain}/collections/${col.handle}/products.json?limit=250&page=${page}`,
+      )
+      if (status !== 200 || !json || !Array.isArray(json.products) || !json.products.length) break
+      for (const p of json.products) {
+        for (const row of flattenShopifyPublic(p, domain)) retailerIds.add(row.retailer_id)
+      }
+      if (json.products.length < 250) break
+    }
+    if (retailerIds.size) result.push({ name, retailerIds: [...retailerIds] })
+  }
+  return result
+}
+
+/** Replace the membership of every auto-synced (source='shopify') collection. Never touches manual ones. */
+async function persistShopifyCollections(db: SupabaseClient, accountId: string, collections: SyncedCollection[]): Promise<void> {
+  const { data: existing } = await db.from('catalog_collections').select('id, name').eq('account_id', accountId).eq('source', 'shopify')
+  const byName = new Map((existing ?? []).map((c) => [(c.name as string).toLowerCase(), c.id as string]))
+
+  for (const col of collections) {
+    let collectionId = byName.get(col.name.toLowerCase())
+    if (!collectionId) {
+      const { data: created, error } = await db
+        .from('catalog_collections')
+        .insert({ account_id: accountId, name: col.name, source: 'shopify' })
+        .select('id')
+        .maybeSingle()
+      // A manual collection with the same name already owns it — leave it alone.
+      if (error || !created) continue
+      collectionId = created.id as string
+    }
+
+    await db.from('catalog_collection_items').delete().eq('collection_id', collectionId)
+    const rows = col.retailerIds.map((rid, i) => ({ collection_id: collectionId, account_id: accountId, retailer_id: rid, position: i }))
+    for (let i = 0; i < rows.length; i += 500) {
+      await db.from('catalog_collection_items').insert(rows.slice(i, i + 500))
+    }
+  }
+}
+
+/** Best effort: a collections-sync failure must never fail the product sync it rides along with. */
+async function syncShopifyCollections(db: SupabaseClient, accountId: string, domain: string): Promise<void> {
+  try {
+    const collections = await fetchShopifyPublicCollections(domain)
+    await persistShopifyCollections(db, accountId, collections)
+  } catch (err) {
+    console.error('[catalog] collections sync failed:', err instanceof Error ? err.message : err)
+  }
+}
+
 // ---------- WooCommerce ----------
 
 async function fetchWoo(storeUrl: string, key: string, secret: string): Promise<{ rows: SyncProduct[]; truncated: boolean; currency: string }> {
@@ -351,6 +436,7 @@ export async function syncFromShopify(db: SupabaseClient, accountId: string): Pr
   }
 
   const saved = await persistProducts(db, accountId, 'shopify', fetched.rows)
+  await syncShopifyCollections(db, accountId, store.shop_domain as string)
   return { source: 'shopify', mode, fetched: fetched.rows.length, ...saved, truncated: fetched.truncated, note }
 }
 

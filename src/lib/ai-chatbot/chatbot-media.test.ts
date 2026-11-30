@@ -47,7 +47,7 @@ describe("chatbot with media", () => {
       media: { mimeType: "image/jpeg", data: "AAAA" },
       context: { attachedMedia: "photo" },
     });
-    expect(out).toEqual({ ok: true, reply: "Yes, we have it", handoff: false });
+    expect(out).toEqual({ ok: true, reply: "Yes, we have it", handoff: false, productQuery: null });
     const opts = (chat as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(opts.inlineData).toEqual({ mimeType: "image/jpeg", data: "AAAA" });
     expect(opts.track).toEqual({ feature: "chatbot", accountId: "acc-1" });

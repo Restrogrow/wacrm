@@ -11,6 +11,8 @@ import { markConversationRead } from "@/lib/whatsapp/read-receipts";
 import { audioMime, mediaIdFromUrl, MAX_VOICE_NOTE_BYTES } from "@/lib/ai/voice-note";
 import { decrypt } from "@/lib/whatsapp/encryption";
 import { downloadMedia, getMediaUrl } from "@/lib/whatsapp/meta-api";
+import { loadCatalogAwareness, searchProductsForChatbot } from "@/lib/catalog/chatbot-search";
+import { sendProductCards } from "./product-cards";
 import {
   HISTORY_LIMIT,
   chatbotTimeZone,
@@ -203,9 +205,11 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     // Blue ticks + "typing…" while the reply is generated (best-effort).
     void markConversationRead(db, input.accountId, input.conversationId, { typing: true });
 
-    // Recent thread (includes the messages that just arrived) and who
-    // the customer is.
-    const [{ data: recent }, { data: contact }] = await Promise.all([
+    // Recent thread (includes the messages that just arrived), who the
+    // customer is, and what the product catalog (if any) knows about —
+    // real collections/categories the model can map "tees" or
+    // "Theyyam" onto.
+    const [{ data: recent }, { data: contact }, catalog] = await Promise.all([
       db
         .from("messages")
         .select("sender_type, content_text, content_type, media_url, created_at")
@@ -213,6 +217,7 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         .order("created_at", { ascending: false })
         .limit(HISTORY_LIMIT),
       db.from("contacts").select("name").eq("id", input.contactId).maybeSingle(),
+      loadCatalogAwareness(db, input.accountId),
     ]);
     const history = toChatHistory([...(recent ?? [])].reverse());
 
@@ -228,6 +233,7 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         customerName: (contact?.name as string | null | undefined) ?? null,
         timeZone: chatbotTimeZone(),
         attachedMedia: media?.kind ?? null,
+        catalog,
       },
     });
     if (!result.ok) {
@@ -243,6 +249,30 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         contactId: input.contactId,
         text,
       });
+
+    if (result.productQuery) {
+      const products = await searchProductsForChatbot(db, input.accountId, result.productQuery);
+      if (products.length) {
+        if (result.reply) await send(result.reply);
+        await sendProductCards({
+          db,
+          accountId: input.accountId,
+          userId: input.userId,
+          conversationId: input.conversationId,
+          contactId: input.contactId,
+          products,
+        });
+      } else {
+        // Nothing matched — the AI's intro line assumed photos would
+        // follow, so it reads oddly alone. A graceful hand-off instead.
+        await send("Sorry, I couldn't find that in our catalog right now — let me get the team to help you. 🙏");
+        await db
+          .from("conversations")
+          .update({ status: "pending", updated_at: new Date().toISOString() })
+          .eq("id", input.conversationId);
+      }
+      return;
+    }
 
     if (result.reply) await send(result.reply);
     if (result.handoff) {

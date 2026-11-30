@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { productCaption, productLinkMessage, type LinkProduct } from './link-share'
+import { productCaption, productLinkMessage, rewriteProductUrl, type LinkProduct } from './link-share'
 
 const kurta: LinkProduct = {
   title: 'Cotton kurta',
@@ -30,5 +30,29 @@ describe('product link share', () => {
       type: 'text',
       text: { body: '*Cotton kurta*\n₹999.00\nhttps://shop.myshopify.com/products/cotton-kurta', preview_url: true },
     })
+  })
+})
+
+describe('rewriteProductUrl', () => {
+  it('swaps the host for the storefront domain when one is set', () => {
+    expect(rewriteProductUrl('zerocodeclothing.com', 'https://zero-code-5.myshopify.com/products/ash-demon-tee')).toBe(
+      'https://zerocodeclothing.com/products/ash-demon-tee',
+    )
+  })
+
+  it('leaves the url alone when no storefront domain is set', () => {
+    expect(rewriteProductUrl(null, 'https://zero-code-5.myshopify.com/products/ash-demon-tee')).toBe(
+      'https://zero-code-5.myshopify.com/products/ash-demon-tee',
+    )
+  })
+
+  it('passes through null safely', () => {
+    expect(rewriteProductUrl('zerocodeclothing.com', null)).toBeNull()
+  })
+
+  it('tolerates a stray scheme/trailing slash in the configured domain', () => {
+    expect(rewriteProductUrl('https://zerocodeclothing.com/', 'https://shop.myshopify.com/products/x')).toBe(
+      'https://zerocodeclothing.com/products/x',
+    )
   })
 })

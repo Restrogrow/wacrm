@@ -41,3 +41,22 @@ export function productLinkMessage(p: LinkProduct, intro?: string): Record<strin
 export function productTextMessage(p: LinkProduct, intro?: string): Record<string, unknown> {
   return { type: 'text', text: { body: productCaption(p, intro), preview_url: Boolean(p.product_url) } }
 }
+
+/**
+ * Swap a product link's host for the merchant's real storefront domain
+ * (shopify_stores.storefront_domain) when set. A manually-connected
+ * (public-sync) store's product_url is built from shop_domain
+ * (`{store}.myshopify.com`) since that's all the sync ever sees — the
+ * actual storefront customers browse often lives on a custom domain
+ * instead, which nothing else records.
+ */
+export function rewriteProductUrl(storefrontDomain: string | null, url: string | null): string | null {
+  if (!url || !storefrontDomain) return url
+  try {
+    const u = new URL(url)
+    u.hostname = storefrontDomain.replace(/^https?:\/\//, '').replace(/\/+$/, '')
+    return u.toString()
+  } catch {
+    return url
+  }
+}

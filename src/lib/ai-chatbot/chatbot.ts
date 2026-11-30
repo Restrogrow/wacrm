@@ -146,6 +146,12 @@ export function toWhatsAppFormatting(text: string): string {
     .trim();
 }
 
+/** Real collection names + product categories, so the model can map "tees" → the actual category. */
+export interface ChatbotCatalogAwareness {
+  collections: string[];
+  categories: string[];
+}
+
 /** Per-conversation facts the prompt can use. */
 export interface ChatbotContext {
   /** The customer's saved name, if any. */
@@ -156,6 +162,8 @@ export interface ChatbotContext {
   timeZone?: string;
   /** The customer's latest photo / voice note is attached to the request. */
   attachedMedia?: "photo" | "voice message" | null;
+  /** null = no product catalog connected for this account. */
+  catalog?: ChatbotCatalogAwareness | null;
 }
 
 export const DEFAULT_TIME_ZONE = "Asia/Kolkata";
@@ -201,6 +209,16 @@ ${stripPlaceholders(s.knowledge_base.slice(0, KNOWLEDGE_BASE_MAX))}
 ## Business instructions (follow these)
 ${s.instructions.trim() ? s.instructions.slice(0, INSTRUCTIONS_MAX) : "(none)"}
 
+## Product catalog
+${
+    ctx.catalog
+      ? `This business has an online product catalog you can search. Real collections: ${ctx.catalog.collections.length ? ctx.catalog.collections.join(", ") : "(none)"}. Real categories: ${ctx.catalog.categories.length ? ctx.catalog.categories.join(", ") : "(none)"}.
+- If the customer is asking about, browsing, or wants to see products — by name, category, or collection — set "product_query" to a short search phrase. When their words match one of the collections/categories listed above, use that EXACT name (e.g. customer says "tees" and "Oversized T-Shirt" is listed → use "Oversized T-Shirt"; customer says "Theyyam" and "Theyyam Anime" is listed → use "Theyyam Anime"). For a specific product by name that doesn't match a listed collection/category, just use their own words (e.g. "Ash Demon tee"). Otherwise leave "product_query" null.
+- When "product_query" is set, keep "reply" to a short intro line only (e.g. "Here are some options:") — actual product photos with name, price and a link get sent right after, separately. Do NOT name specific products, state prices, or claim something is in stock in "reply" itself — you don't have live price/stock data, the catalog search does.
+- Products are confirmed via this live catalog search, not the knowledge base — the "never confirm an item exists unless it's in the knowledge base" rule below is about services/menu items described in text, not about products in this catalog.`
+      : `This business has no product catalog connected. Never set "product_query" — answer any product questions from the knowledge base only, same as any other fact.`
+  }
+
 ## How to talk
 - Answer the customer's LATEST message; use earlier messages only for context. Don't repeat what you already said, and don't greet again in an ongoing chat.
 - Chat naturally like a friendly shop assistant. Greetings, small talk, "huh?", "ok", "thanks" — just reply normally (say hi, ask how you can help, clarify). These never need the team.
@@ -226,7 +244,7 @@ ${
 ONLY when the customer clearly asks for a human / owner / manager / call-back, complains or is upset, needs an order or booking changed or cancelled, or the business instructions say to. Everything else: "handoff": false. When handing off, write a short, warm reply that tells them the team will reply here.
 
 ## Output
-Reply with ONE JSON object only: {"reply": "<message to send>", "handoff": true|false}`;
+Reply with ONE JSON object only: {"reply": "<message to send>", "handoff": true|false, "product_query": "<short search phrase, or null>"}`;
 }
 
 /** Gemini JSON-mode schema for the reply contract above. */
@@ -235,6 +253,7 @@ export const CHATBOT_REPLY_SCHEMA = {
   properties: {
     reply: { type: "STRING" },
     handoff: { type: "BOOLEAN" },
+    product_query: { type: "STRING", nullable: true },
   },
   required: ["reply", "handoff"],
 } as const;
@@ -273,15 +292,16 @@ export function toChatHistory(
 // ------------------------------------------------------------
 
 export type ChatbotReply =
-  | { ok: true; reply: string; handoff: boolean }
+  | { ok: true; reply: string; handoff: boolean; productQuery: string | null }
   | { ok: false; error: string };
 
-export function parseChatbotReply(raw: string): { reply: string; handoff: boolean } {
+export function parseChatbotReply(raw: string): { reply: string; handoff: boolean; productQuery: string | null } {
   const obj = parseJsonObject(raw);
   if (obj && typeof obj.reply === "string") {
     return {
       reply: toWhatsAppFormatting(obj.reply.trim()).slice(0, 1000),
       handoff: obj.handoff === true,
+      productQuery: typeof obj.product_query === "string" && obj.product_query.trim() ? obj.product_query.trim().slice(0, 100) : null,
     };
   }
   // Truncated or slightly broken JSON: salvage the "reply" string.
@@ -294,9 +314,11 @@ export function parseChatbotReply(raw: string): { reply: string; handoff: boolea
       reply = m[1];
     }
     if (reply.trim()) {
+      const pq = /"product_query"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
       return {
         reply: toWhatsAppFormatting(reply.trim()).slice(0, 1000),
         handoff: /"handoff"\s*:\s*true/.test(raw),
+        productQuery: pq?.[1]?.trim() ? pq[1].trim().slice(0, 100) : null,
       };
     }
   }
@@ -304,9 +326,9 @@ export function parseChatbotReply(raw: string): { reply: string; handoff: boolea
   // message; anything else is safer handed to a human.
   const text = raw.trim();
   if (text && !text.includes("{") && text.length <= 1000) {
-    return { reply: toWhatsAppFormatting(text), handoff: false };
+    return { reply: toWhatsAppFormatting(text), handoff: false, productQuery: null };
   }
-  return { reply: "", handoff: true };
+  return { reply: "", handoff: true, productQuery: null };
 }
 
 export async function generateChatbotReply(
