@@ -22,10 +22,26 @@ and polish.
 `105_shopify_balance_payment_link.sql`,
 `106_partner_commission_default_40.sql`,
 `107_shopify_checkout_product_url.sql`, `108_razorpay_webhook_id.sql`,
-`109_catalog_collections_source_and_domain.sql`.
+`109_catalog_collections_source_and_domain.sql`,
+`110_meta_purchase_events.sql`.
 
 ### Added
 
+- **Send Purchase to Meta — Click-to-WhatsApp ad sales now attribute in
+  Ads Manager** (1 Dec 2026): file-upload matching by phone number only
+  caught a fraction of real sales. A sale marked in Repeat Grow — a
+  "Paid client" tag, the new "Mark as paid" button in a chat (₹799
+  default, editable), or a Razorpay payment link being paid — now sends
+  a Purchase event to Meta's Conversions API for Business Messaging,
+  carrying the `ctwa_clid` already captured from the customer's first
+  ad-referral message (migration 062). Skipped quietly (and logged) for
+  a contact that never came from an ad, or while off by default in
+  **Settings → WhatsApp → Send Purchase to Meta**, where the Meta
+  dataset id, the on/off toggle, a "Send test event" button and a log of
+  every send live. Retries 3 times on failure. A contact's panel shows
+  whether their purchase was sent. One-off backfill script for contacts
+  already tagged "Paid client" before this shipped:
+  `scripts/meta-capi-backfill-paid-clients.mjs`. Migration 110.
 - **A second Shopify app for fast merchant onboarding during App Store
   review** (1 Dec 2026): the public app's App Store submission can take
   weeks to clear, and the manual webhook connection (no app, no review)

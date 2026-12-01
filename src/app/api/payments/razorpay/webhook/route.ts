@@ -24,6 +24,7 @@ import {
   verifyRazorpaySignature,
   type RazorpayWebhookEvent,
 } from '@/lib/payments/razorpay'
+import { sendPurchaseEvent } from '@/lib/meta-capi/purchase-event'
 import { recordWebhookRejection, webhookBlocked } from '@/lib/rate-limit'
 import { addOrderTags, getAccessToken, markOrderPaid } from '@/lib/shopify/admin-api'
 import { customerForConversation } from '@/lib/whatsapp/calling-server'
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
   const { data: payment } = await db
     .from('payment_links')
     .select(
-      'id, account_id, conversation_id, order_id, amount, status, created_by, shopify_store_id, shopify_order_id'
+      'id, account_id, contact_id, conversation_id, order_id, amount, currency, status, created_by, shopify_store_id, shopify_order_id'
     )
     .eq('id', paymentId)
     .maybeSingle()
@@ -92,6 +93,22 @@ export async function POST(request: Request) {
         .select('id')
         .maybeSingle()
       if (!updated) break
+
+      // Send Purchase to Meta (skips quietly if the contact never came
+      // from a Click-to-WhatsApp ad, or if sending is off — see
+      // lib/meta-capi/purchase-event.ts). Never blocks the rest of this
+      // handler.
+      if (payment.contact_id) {
+        void sendPurchaseEvent({
+          accountId,
+          contactId: payment.contact_id as string,
+          paymentId: payment.id as string,
+          amount: (payment.amount as number) / 100,
+          currency: (payment.currency as string | undefined) ?? 'INR',
+          eventTime: new Date(now),
+          source: 'razorpay',
+        })
+      }
 
       if (payment.order_id) {
         await db

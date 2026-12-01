@@ -14,6 +14,7 @@ import {
   DollarSign,
   StickyNote,
   Plus,
+  BadgeIndianRupee,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -33,14 +34,25 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
+  const [purchaseEvent, setPurchaseEvent] = useState<{
+    status: string;
+    created_at: string;
+    error: string | null;
+  } | null>(null);
+  const [showMarkPaid, setShowMarkPaid] = useState(false);
+  const [paidAmount, setPaidAmount] = useState("799");
+  const [markingPaid, setMarkingPaid] = useState(false);
 
   const fetchContactData = useCallback(async () => {
     if (!contact) return;
 
     const supabase = createClient();
 
-    // Fetch deals, notes, and tags in parallel
-    const [dealsRes, notesRes, tagsRes] = await Promise.all([
+    // Fetch deals, notes, tags and the latest Send Purchase to Meta
+    // attempt in parallel. The last query reads nothing for a non-admin
+    // (meta_purchase_events RLS is admin-only) — that's fine, the status
+    // line just stays hidden for them.
+    const [dealsRes, notesRes, tagsRes, purchaseRes] = await Promise.all([
       supabase
         .from("deals")
         .select("*, stage:pipeline_stages(*)")
@@ -55,6 +67,13 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
         .from("contact_tags")
         .select("id, tag_id, tags(*)")
         .eq("contact_id", contact.id),
+      supabase
+        .from("meta_purchase_events")
+        .select("status, created_at, error")
+        .eq("contact_id", contact.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
     ]);
 
     if (dealsRes.data) setDeals(dealsRes.data);
@@ -68,7 +87,28 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
         }));
       setTags(mapped);
     }
+    setPurchaseEvent(purchaseRes.data ?? null);
   }, [contact]);
+
+  const handleMarkPaid = useCallback(async () => {
+    if (!contact) return;
+    const amount = Number(paidAmount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    setMarkingPaid(true);
+    try {
+      const res = await fetch(`/api/contacts/${contact.id}/mark-paid`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount, currency: "INR" }),
+      });
+      if (res.ok) {
+        setShowMarkPaid(false);
+        await fetchContactData();
+      }
+    } finally {
+      setMarkingPaid(false);
+    }
+  }, [contact, paidAmount, fetchContactData]);
 
   // Load on contact change. setContactData/setTags run inside async
   // Supabase callbacks, not synchronously in the effect body.
@@ -205,6 +245,76 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                     {tag.name}
                   </span>
                 ))
+              )}
+            </div>
+          </div>
+
+          {/* Divider */}
+          <div className="my-4 border-t border-border" />
+
+          {/* Payment / Send Purchase to Meta */}
+          <div>
+            <div className="flex items-center gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <BadgeIndianRupee className="h-3 w-3" />
+              Payment
+            </div>
+            <div className="mt-2 space-y-2 px-1">
+              {purchaseEvent ? (
+                <p className="text-xs text-muted-foreground">
+                  Purchase sent to Meta:{" "}
+                  <span
+                    className={
+                      purchaseEvent.status === "sent"
+                        ? "font-medium text-primary"
+                        : "font-medium text-foreground"
+                    }
+                  >
+                    {purchaseEvent.status === "sent" ? "Yes" : purchaseEvent.status === "skipped" ? "No" : "Failed"}
+                  </span>
+                  {" — "}
+                  {format(new Date(purchaseEvent.created_at), "d MMM, HH:mm")}
+                  {purchaseEvent.error ? ` — ${purchaseEvent.error}` : ""}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Purchase sent to Meta: No — not recorded yet
+                </p>
+              )}
+              {showMarkPaid ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">₹</span>
+                  <input
+                    type="number"
+                    value={paidAmount}
+                    onChange={(e) => setPaidAmount(e.target.value)}
+                    className="w-20 rounded-lg border border-border bg-muted px-2 py-1 text-xs text-foreground outline-none focus:border-primary/50"
+                  />
+                  <Button
+                    size="sm"
+                    className="h-auto bg-primary px-2 py-1 text-xs hover:bg-primary/90"
+                    onClick={handleMarkPaid}
+                    disabled={markingPaid}
+                  >
+                    {markingPaid ? "Sending…" : "Send"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-auto px-2 py-1 text-xs"
+                    onClick={() => setShowMarkPaid(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-auto w-full text-xs"
+                  onClick={() => setShowMarkPaid(true)}
+                >
+                  Mark as paid
+                </Button>
               )}
             </div>
           </div>

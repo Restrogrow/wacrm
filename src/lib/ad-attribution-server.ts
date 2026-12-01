@@ -13,8 +13,10 @@ import {
 } from '@/lib/ad-attribution';
 import { fireTeamAlert } from '@/lib/alerts/server';
 
+const REATTRIBUTION_WINDOW_DAYS = 7;
+
 /**
- * @returns true when this call recorded the contact's first ad touch.
+ * @returns true when this call recorded the contact's ad touch.
  */
 export async function recordAdAttribution(
   db: SupabaseClient,
@@ -23,23 +25,30 @@ export async function recordAdAttribution(
     ownerUserId: string;
     contactId: string;
     /** `ad_first_seen_at` already on the contact row, if the row was read after migration 062. */
-    alreadyAttributed: boolean;
+    adFirstSeenAt: string | null;
     rawReferral: unknown;
   },
 ): Promise<boolean> {
   try {
-    if (args.alreadyAttributed) return false; // first touch wins
+    const cutoff = new Date(Date.now() - REATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const existingTouch = args.adFirstSeenAt ? new Date(args.adFirstSeenAt) : null;
+    // First touch wins within the window; a click id older than 7 days is
+    // past the point Meta's Conversions API would still accept it on a
+    // Purchase event anyway, so a fresher one is more useful to keep.
+    if (existingTouch && existingTouch >= cutoff) return false;
     const referral = parseReferral(args.rawReferral);
     if (!referral) return false;
 
-    // `.is('ad_first_seen_at', null)` makes this atomic: if two messages race,
-    // only one update matches.
+    // Atomic: if two messages race, only one update matches. Matches a
+    // never-attributed contact OR one whose stored touch is stale enough
+    // to replace, mirroring the `existing >= cutoff` check above so a
+    // concurrent write can't sneak in between the read and this update.
     const { data, error } = await db
       .from('contacts')
       .update(referralToColumns(referral))
       .eq('id', args.contactId)
       .eq('account_id', args.accountId)
-      .is('ad_first_seen_at', null)
+      .or(`ad_first_seen_at.is.null,ad_first_seen_at.lt.${cutoff.toISOString()}`)
       .select('id');
     if (error) {
       // 42703 = column missing: migration 062 not applied yet. Stay quiet-ish.

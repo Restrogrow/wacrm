@@ -864,7 +864,7 @@ async function processMessage(
       accountId,
       ownerUserId: configOwnerUserId,
       contactId: contactRecord.id,
-      alreadyAttributed: !!contactRecord.ad_first_seen_at,
+      adFirstSeenAt: contactRecord.ad_first_seen_at ?? null,
       rawReferral: message.referral,
     })
   }

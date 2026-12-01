@@ -127,9 +127,18 @@ Meta's menus change, so the exact names may differ slightly.
   `referral` to their first message. The first touch is stored on the contact and the contact is tagged **Ad lead**.
   Automations can test the contact field `ad_source_type = ad`.
 - **Setup:** the Meta app must deliver the `messages` webhook field (it carries `referral`).
-- **Limits:** contacts who wrote before 17 Oct 2026 have no source; the click id (`ad_ctwa_clid`) is stored but no
-  conversion events are sent back to Meta; Facebook Lead Ads are not supported.
-- **Migration:** 062.
+- **Limits:** contacts who wrote before 17 Oct 2026 have no source; Facebook Lead Ads are not supported.
+- **Send Purchase to Meta** (Settings → WhatsApp → Send Purchase to Meta, off by default): sends the stored
+  `ad_ctwa_clid` back to Meta as a Purchase event via the Conversions API for Business Messaging, so Ads Manager can
+  credit the ad. Three triggers: tagging a contact "Paid client", the "Mark as paid" button in a chat (₹799 default,
+  editable), or a Razorpay payment link being paid. Needs the Meta dataset id linked to this WhatsApp Business
+  Account (Events Manager — not a website/Pixel dataset) and the toggle on; skipped (and logged, not silently
+  dropped) for a contact with no ad click id. Retries 3 times; every attempt is logged (contact page shows the
+  latest one; a table in Settings shows them all). `ad_ctwa_clid` is kept on first touch for 7 days — a newer
+  ad-referral message replaces a stale one, since Meta's API wouldn't accept an event that old anyway. Code:
+  `src/lib/meta-capi/purchase-event.ts`. Backfill for contacts already tagged "Paid client" before this shipped:
+  `scripts/meta-capi-backfill-paid-clients.mjs` (only reaches payments within Meta's 7-day event window).
+- **Migrations:** 062, 110.
 
 ## Shopify
 

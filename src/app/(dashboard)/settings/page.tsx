@@ -13,6 +13,7 @@ import { SecurityPanel } from '@/components/settings/security-panel';
 import { ActivityLogPanel } from '@/components/settings/activity-log-panel';
 import { AppearancePanel } from '@/components/settings/appearance-panel';
 import { WhatsAppConfig } from '@/components/settings/whatsapp-config';
+import { MetaCapiSettings } from '@/components/settings/meta-capi-settings';
 import { CallingSettingsCard } from '@/components/settings/calling-settings-card';
 import { NumberHealthCard } from '@/components/settings/number-health-card';
 import { SavedRepliesSettings } from '@/components/settings/saved-replies-settings';
@@ -96,6 +97,7 @@ export default function SettingsPage() {
           <NumberHealthCard />
           <CallingSettingsCard />
         </div>
+        <MetaCapiSettings />
       </div>
     ),
     'saved-replies': (

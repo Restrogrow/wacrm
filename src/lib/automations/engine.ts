@@ -26,6 +26,7 @@ import {
   type RoundRobinPresence,
 } from './round-robin'
 import { currentNumberScope, findCurrentConversation } from '@/lib/whatsapp/current-number'
+import { maybeSendPurchaseForTagAdded } from '@/lib/meta-capi/purchase-event'
 
 // ------------------------------------------------------------
 // Public API
@@ -90,6 +91,18 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
         console.warn('[automations] contact not in account, refusing dispatch', input.contactId)
         return
       }
+    }
+
+    // Independent of whatever automations the account has configured —
+    // this is the one place every "add a tag" call site in the app
+    // already reaches (see runAutomationsForTrigger call sites), so it's
+    // also the one place that reliably sees a "Paid client" tag land.
+    if (input.triggerType === 'tag_added' && input.contactId && input.context?.tag_id) {
+      void maybeSendPurchaseForTagAdded(db, {
+        accountId: input.accountId,
+        contactId: input.contactId,
+        tagId: input.context.tag_id,
+      })
     }
 
     const { data: automations, error } = await db
