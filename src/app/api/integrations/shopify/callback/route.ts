@@ -48,16 +48,19 @@ function backToSettings(params: Record<string, string>) {
 }
 
 export async function GET(request: Request) {
-  const creds = shopifyAppCredentials();
-  if (!creds)
-    return backToSettings({ shopify_error: 'Shopify app is not configured.' });
-
   const params = new URL(request.url).searchParams;
   const shop = params.get('shop');
   const code = params.get('code');
   const state = params.get('state');
   const jar = await cookies();
   const cookieState = jar.get(STATE_COOKIE)?.value;
+  // ../install prefixes the state nonce with which app it started OAuth
+  // with, so this is the only place that needs to remember it.
+  const creds = shopifyAppCredentials(
+    cookieState?.startsWith('custom:') ? 'custom' : 'public'
+  );
+  if (!creds)
+    return backToSettings({ shopify_error: 'Shopify app is not configured.' });
   // Set by ../install only when Shopify signed that request, so it
   // cannot be forged into existence by a merchant typing their store
   // into Settings.

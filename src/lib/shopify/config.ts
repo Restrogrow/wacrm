@@ -6,6 +6,13 @@
 //   SHOPIFY_API_KEY     — the app's Client ID
 //   SHOPIFY_API_SECRET  — the app's Client secret (also signs webhooks)
 // Without them only the manual webhook option is offered.
+//
+// SHOPIFY_CUSTOM_API_KEY / SHOPIFY_CUSTOM_API_SECRET are an optional
+// second, Custom-distribution app (same redirect URI and scopes) used to
+// onboard brand-new merchants over OAuth while the public app above is
+// still in Shopify's App Store review queue. Install/callback pick
+// between the two per-request (see install/route.ts); nothing here
+// decides which one is "active".
 // ============================================================
 
 import { publicOrigin } from '@/lib/public-origin';
@@ -35,12 +42,20 @@ export function missingScopes(granted: string | null): string[] {
   );
 }
 
-export function shopifyAppCredentials(): {
+export type ShopifyAppVariant = 'public' | 'custom';
+
+export function shopifyAppCredentials(variant: ShopifyAppVariant = 'public'): {
   clientId: string;
   clientSecret: string;
 } | null {
-  const clientId = process.env.SHOPIFY_API_KEY;
-  const clientSecret = process.env.SHOPIFY_API_SECRET;
+  const clientId =
+    variant === 'custom'
+      ? process.env.SHOPIFY_CUSTOM_API_KEY
+      : process.env.SHOPIFY_API_KEY;
+  const clientSecret =
+    variant === 'custom'
+      ? process.env.SHOPIFY_CUSTOM_API_SECRET
+      : process.env.SHOPIFY_API_SECRET;
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 

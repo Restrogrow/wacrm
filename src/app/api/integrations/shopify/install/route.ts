@@ -12,6 +12,13 @@
 //     Repeat Grow login yet, but Shopify's review requires OAuth to start
 //     immediately, so we verify the signature and go straight to consent;
 //     /callback parks the connection until they sign in (see ../claim).
+//
+// A `?variant=custom` request uses the separate Custom-distribution app
+// (SHOPIFY_CUSTOM_API_*) instead — for onboarding new merchants over OAuth
+// while the public app above is still in App Store review. Custom apps
+// have no App Store listing, so a Shopify-signed request can only ever be
+// for the public app; `variant` is otherwise ignored whenever the request
+// is Shopify-signed.
 // ============================================================
 
 import { randomBytes } from 'node:crypto';
@@ -23,10 +30,14 @@ import {
   SHOPIFY_SCOPES,
   appBaseUrl,
   shopifyAppCredentials,
+  type ShopifyAppVariant,
 } from '@/lib/shopify/config';
 import { normalizeShopDomain, verifyShopifyOAuthQuery } from '@/lib/shopify/verify';
 
-// Both read back by ../callback/route.ts.
+// Both read back by ../callback/route.ts. STATE_COOKIE's value is also
+// sent to Shopify as the `state` param and echoed back verbatim, so it
+// doubles as the only place that remembers which app variant this
+// particular OAuth round-trip is for.
 const STATE_COOKIE = 'shopify_oauth_state';
 const FROM_STORE_COOKIE = 'shopify_from_store';
 
@@ -37,11 +48,16 @@ function backToSettings(error: string) {
 }
 
 export async function GET(request: Request) {
-  const creds = shopifyAppCredentials();
   const params = new URL(request.url).searchParams;
+  const publicCreds = shopifyAppCredentials('public');
   // Signed by Shopify (App Store / Shopify admin install): start OAuth
-  // right away, signed in or not.
-  const fromShopify = !!creds && verifyShopifyOAuthQuery(params, creds.clientSecret);
+  // right away, signed in or not. Only the public app can ever be signed
+  // this way — a Custom app isn't listed, so nothing redirects into it.
+  const fromShopify =
+    !!publicCreds && verifyShopifyOAuthQuery(params, publicCreds.clientSecret);
+  const variant: ShopifyAppVariant =
+    fromShopify || params.get('variant') !== 'custom' ? 'public' : 'custom';
+  const creds = shopifyAppCredentials(variant);
 
   if (!fromShopify) {
     try {
@@ -67,7 +83,10 @@ export async function GET(request: Request) {
       'Enter your store address, e.g. mystore.myshopify.com'
     );
 
-  const state = randomBytes(16).toString('hex');
+  // Prefixed so /callback can recover which app this round-trip used —
+  // it's checked for exact equality against the cookie, never parsed as
+  // untrusted input, so this is safe to read back as plain text.
+  const state = `${variant}:${randomBytes(16).toString('hex')}`;
   const authorize = new URL(`https://${shop}/admin/oauth/authorize`);
   authorize.searchParams.set('client_id', creds.clientId);
   authorize.searchParams.set('scope', SHOPIFY_SCOPES);
