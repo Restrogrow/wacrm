@@ -3,6 +3,7 @@ import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/acco
 import { aiApiKey } from '@/lib/ai/gemini'
 import {
   DEFAULT_CHATBOT_SETTINGS,
+  combinedKnowledgeBase,
   normalizeChatbotSettings,
 } from '@/lib/ai-chatbot/chatbot'
 
@@ -52,7 +53,7 @@ export async function PUT(request: Request) {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
     if (!body) return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
     const settings = normalizeChatbotSettings(body)
-    if (settings.enabled && !settings.knowledge_base.trim()) {
+    if (settings.enabled && !combinedKnowledgeBase(settings).trim()) {
       return NextResponse.json(
         { error: 'Add some knowledge (menu, timings, FAQs…) before turning the bot on.' },
         { status: 400 },
@@ -67,7 +68,21 @@ export async function PUT(request: Request) {
         )
         .select()
         .single()
-    let { data, error } = await upsert({ ...settings })
+    // The URL *field* is editable here; the URL/PDF *extracted text* and
+    // their sync status are written only by the dedicated sync routes
+    // (api/ai-chatbot/knowledge-base/sync-url, sync-pdf) — never by this
+    // generic save, so a stale client payload can't clobber them.
+    const {
+      knowledge_base_url_text: _kbUrlText,
+      knowledge_base_url_synced_at: _kbUrlSyncedAt,
+      knowledge_base_url_error: _kbUrlError,
+      knowledge_base_pdf_name: _kbPdfName,
+      knowledge_base_pdf_text: _kbPdfText,
+      knowledge_base_pdf_synced_at: _kbPdfSyncedAt,
+      knowledge_base_pdf_error: _kbPdfError,
+      ...writableSettings
+    } = settings
+    let { data, error } = await upsert({ ...writableSettings })
     // Migrations 080 / 081 not run yet: save the chatbot without the
     // voice-call fields rather than failing the whole form.
     if (error && /voice_/.test(error.message ?? '')) {
@@ -93,7 +108,7 @@ export async function PUT(request: Request) {
         voice_inbound_delay_seconds: _vd,
         voice_inbound_instructions: _vii,
         ...chatbotOnly
-      } = settings
+      } = writableSettings
       ;({ data, error } = await upsert(chatbotOnly))
     }
     if (isMissingTable(error)) return MISSING

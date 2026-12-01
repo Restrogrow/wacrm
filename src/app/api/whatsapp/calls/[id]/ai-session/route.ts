@@ -17,7 +17,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, RATE_LIMITS, rateLimitResponse } from '@/lib/rate-limit'
-import { normalizeChatbotSettings } from '@/lib/ai-chatbot/chatbot'
+import { combinedKnowledgeBase, normalizeChatbotSettings } from '@/lib/ai-chatbot/chatbot'
 import {
   AI_CALL_MAX_SECONDS,
   VoiceAgentError,
@@ -67,7 +67,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       direction: inbound ? 'inbound' : 'outbound',
       businessName: (account?.name as string | undefined) ?? '',
       botName: settings.bot_name,
-      knowledgeBase: settings.knowledge_base,
+      knowledgeBase: combinedKnowledgeBase(settings),
       instructions: settings.instructions,
       voiceInstructions: inbound ? settings.voice_inbound_instructions : settings.voice_instructions,
       customerName: (call.customer_name as string | null) ?? null,

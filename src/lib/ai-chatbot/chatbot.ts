@@ -18,6 +18,18 @@ export interface ChatbotSettings {
   enabled: boolean;
   bot_name: string;
   knowledge_base: string;
+  /** Merchant-entered site to pull knowledge from (migration 111). Editable via PUT. */
+  knowledge_base_url: string;
+  /** Text Gemini extracted from `knowledge_base_url`. Sync-only — never written via PUT, see api/ai-chatbot/knowledge-base/sync-url. */
+  knowledge_base_url_text: string;
+  knowledge_base_url_synced_at: string | null;
+  knowledge_base_url_error: string | null;
+  /** Original filename of the last PDF upload, for display. Sync-only. */
+  knowledge_base_pdf_name: string;
+  /** Text Gemini extracted from the uploaded PDF. Sync-only. */
+  knowledge_base_pdf_text: string;
+  knowledge_base_pdf_synced_at: string | null;
+  knowledge_base_pdf_error: string | null;
   instructions: string;
   handoff_message: string;
   pause_minutes_after_agent: number;
@@ -37,6 +49,14 @@ export const DEFAULT_CHATBOT_SETTINGS: ChatbotSettings = {
   enabled: false,
   bot_name: "Assistant",
   knowledge_base: "",
+  knowledge_base_url: "",
+  knowledge_base_url_text: "",
+  knowledge_base_url_synced_at: null,
+  knowledge_base_url_error: null,
+  knowledge_base_pdf_name: "",
+  knowledge_base_pdf_text: "",
+  knowledge_base_pdf_synced_at: null,
+  knowledge_base_pdf_error: null,
   instructions: "",
   handoff_message: "Let me connect you with our team — someone will reply here shortly. 🙏",
   pause_minutes_after_agent: 30,
@@ -48,6 +68,10 @@ export const DEFAULT_CHATBOT_SETTINGS: ChatbotSettings = {
 };
 
 export const KNOWLEDGE_BASE_MAX = 20000;
+/** Cap per extra source (website text, PDF text) — same budget as the pasted-text box. */
+export const KB_SOURCE_MAX = 20000;
+/** Cap on all three sources combined, once merged for the prompt — keeps the prompt (and its cost) bounded even with all three filled in. */
+export const COMBINED_KB_MAX = 60000;
 export const INSTRUCTIONS_MAX = 2000;
 export const VOICE_INSTRUCTIONS_MAX = 3000;
 /** Gemini Live prebuilt voices offered in settings ('' = default). */
@@ -87,7 +111,7 @@ export type ReplyDecision = { reply: true } | { reply: false; reason: string };
 
 export function shouldBotReply(i: ReplyDecisionInput): ReplyDecision {
   if (!i.settings?.enabled) return { reply: false, reason: "disabled" };
-  if (!i.settings.knowledge_base.trim()) return { reply: false, reason: "empty_knowledge_base" };
+  if (!combinedKnowledgeBase(i.settings).trim()) return { reply: false, reason: "empty_knowledge_base" };
   if (i.flowConsumed) return { reply: false, reason: "flow_handled" };
   // Typed text, or media the bot can acknowledge ("please type your
   // question") — never button taps, which belong to flows.
@@ -127,6 +151,27 @@ export function shouldBotReply(i: ReplyDecisionInput): ReplyDecision {
  */
 export function stripPlaceholders(kb: string): string {
   return kb.replace(/\[[^\]\n]*\]/g, "(not provided)");
+}
+
+/**
+ * Merge the three knowledge sources (pasted text, website, PDF) into
+ * one block for the prompt, each clearly labelled so the model can
+ * still say where a fact came from if asked. Capped at COMBINED_KB_MAX
+ * so filling in all three doesn't blow out the prompt size/cost.
+ */
+export function combinedKnowledgeBase(s: ChatbotSettings): string {
+  const parts = [s.knowledge_base.trim()];
+  if (s.knowledge_base_url_text.trim()) {
+    parts.push(
+      `--- From the website${s.knowledge_base_url ? ` (${s.knowledge_base_url})` : ""} ---\n${s.knowledge_base_url_text.trim()}`,
+    );
+  }
+  if (s.knowledge_base_pdf_text.trim()) {
+    parts.push(
+      `--- From the uploaded PDF${s.knowledge_base_pdf_name ? ` (${s.knowledge_base_pdf_name})` : ""} ---\n${s.knowledge_base_pdf_text.trim()}`,
+    );
+  }
+  return parts.filter(Boolean).join("\n\n").slice(0, COMBINED_KB_MAX);
 }
 
 /**
@@ -203,7 +248,7 @@ export function buildChatbotSystemPrompt(s: ChatbotSettings, ctx: ChatbotContext
 
 ## Knowledge base — the ONLY facts you may use
 """
-${stripPlaceholders(s.knowledge_base.slice(0, KNOWLEDGE_BASE_MAX))}
+${stripPlaceholders(combinedKnowledgeBase(s))}
 """
 
 ## Business instructions (follow these)
@@ -379,6 +424,18 @@ export function normalizeChatbotSettings(raw: Record<string, unknown> | null | u
     enabled: r.enabled === true,
     bot_name: str(r.bot_name, DEFAULT_CHATBOT_SETTINGS.bot_name, 60).trim() || "Assistant",
     knowledge_base: str(r.knowledge_base, "", KNOWLEDGE_BASE_MAX),
+    knowledge_base_url: str(r.knowledge_base_url, "", 2000).trim(),
+    // Sync-only fields below: normalized for reads (DB row → API response,
+    // and for buildChatbotSystemPrompt) but the PUT route strips them
+    // before writing — see api/ai-chatbot/route.ts. A client sending them
+    // just gets them coerced and then ignored, not trusted.
+    knowledge_base_url_text: str(r.knowledge_base_url_text, "", KB_SOURCE_MAX),
+    knowledge_base_url_synced_at: typeof r.knowledge_base_url_synced_at === "string" ? r.knowledge_base_url_synced_at : null,
+    knowledge_base_url_error: typeof r.knowledge_base_url_error === "string" ? r.knowledge_base_url_error : null,
+    knowledge_base_pdf_name: str(r.knowledge_base_pdf_name, "", 255),
+    knowledge_base_pdf_text: str(r.knowledge_base_pdf_text, "", KB_SOURCE_MAX),
+    knowledge_base_pdf_synced_at: typeof r.knowledge_base_pdf_synced_at === "string" ? r.knowledge_base_pdf_synced_at : null,
+    knowledge_base_pdf_error: typeof r.knowledge_base_pdf_error === "string" ? r.knowledge_base_pdf_error : null,
     instructions: str(r.instructions, "", INSTRUCTIONS_MAX),
     handoff_message:
       str(r.handoff_message, DEFAULT_CHATBOT_SETTINGS.handoff_message, 1000).trim() ||

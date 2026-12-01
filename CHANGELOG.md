@@ -23,10 +23,24 @@ and polish.
 `106_partner_commission_default_40.sql`,
 `107_shopify_checkout_product_url.sql`, `108_razorpay_webhook_id.sql`,
 `109_catalog_collections_source_and_domain.sql`,
-`110_meta_purchase_events.sql`.
+`110_meta_purchase_events.sql`, `111_chatbot_knowledge_sources.sql`.
 
 ### Added
 
+- **AI chatbot knowledge base from a website URL or an uploaded PDF**
+  (1 Dec 2026): until now the only way in was pasting text by hand.
+  Settings → AI chatbot now has a website URL field with a **Fetch**
+  button and a PDF upload — both are genuinely fetched/read (an SSRF-safe
+  fetch for the URL, Gemini's native PDF reading for the upload, the same
+  mechanism already used for voice notes) and Gemini extracts the
+  business-relevant text, which merges with any pasted text at reply
+  time (chatbot replies, the "Test the bot" panel, and AI voice calls all
+  use the same merged knowledge base). Each source gets its own 20,000-
+  character budget and its own last-fetched/error status, so a failed
+  re-fetch never wipes out what was already working; combined, all three
+  sources together are capped at 60,000 characters. A 30-second cooldown
+  per source stops accidental double-clicks from spamming Gemini calls.
+  Migration 111.
 - **Send Purchase to Meta — Click-to-WhatsApp ad sales now attribute in
   Ads Manager** (1 Dec 2026): file-upload matching by phone number only
   caught a fraction of real sales. A sale marked in Repeat Grow — a

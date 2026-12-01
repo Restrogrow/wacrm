@@ -214,10 +214,12 @@ each needs a backwards-compatible rollout.
 ## 🟢 Growth
 
 - [ ] **#26 Smarter AI:** chatbot creates leads/deals and tags
-      customers; knowledge base from a website URL or PDF instead of
-      pasted text. (Reply suggestions, lead scoring and chat summaries
-      shipped; migration 074. Not yet: suggestions on every inbound
-      message, scores usable as segment / automation fields.)
+      customers automatically from a conversation. (Reply suggestions,
+      lead scoring and chat summaries shipped; migration 074. Knowledge
+      base from a website URL or PDF shipped 1 Dec 2026, migration 111 —
+      see `docs/FEATURES.md#ai-suggestions-and-lead-score`. Not yet:
+      suggestions on every inbound message, scores usable as segment /
+      automation fields.)
 - [ ] **#32 Daily WhatsApp summary.** Email version done (migration
       044, Settings → Daily summary, owner picks on/off, hour, recipients).
       Still to do: the WhatsApp version. Original note: every day at 12 pm, send the

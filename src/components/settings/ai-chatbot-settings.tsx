@@ -18,15 +18,20 @@ import {
   BookOpen,
   Bot,
   Check,
+  FileText,
+  Globe,
   Lightbulb,
   Loader2,
   PhoneCall,
+  RefreshCw,
   RotateCcw,
   Save,
   Send,
   Smile,
   Sparkles,
   UserRound,
+  Upload,
+  X,
   Zap,
 } from 'lucide-react';
 
@@ -96,6 +101,10 @@ export function AiChatbotSettings() {
   const [missingTable, setMissingTable] = useState<string | null>(null);
   const [aiConfigured, setAiConfigured] = useState(true);
   const [effectivePlan, setEffectivePlan] = useState<EffectivePlan | null>(null);
+  const [urlInput, setUrlInput] = useState('');
+  const [urlSyncing, setUrlSyncing] = useState(false);
+  const [pdfSyncing, setPdfSyncing] = useState(false);
+  const pdfFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,6 +119,7 @@ export function AiChatbotSettings() {
           toast.error(json.error ?? 'Could not load AI chatbot settings.');
         } else {
           setSettings(json.settings);
+          setUrlInput(json.settings.knowledge_base_url ?? '');
           setAiConfigured(json.ai_configured !== false);
         }
       } finally {
@@ -155,6 +165,87 @@ export function AiChatbotSettings() {
       toast.error(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSyncUrl() {
+    if (!urlInput.trim()) return;
+    setUrlSyncing(true);
+    try {
+      const res = await fetch('/api/ai-chatbot/knowledge-base/sync-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: urlInput.trim() }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error ?? 'Failed to fetch that page');
+        return;
+      }
+      setSettings((s) => ({
+        ...s,
+        knowledge_base_url: json.knowledge_base_url ?? s.knowledge_base_url,
+        knowledge_base_url_text: json.knowledge_base_url_text ?? '',
+        knowledge_base_url_synced_at: json.knowledge_base_url_synced_at ?? null,
+        knowledge_base_url_error: json.knowledge_base_url_error ?? null,
+      }));
+      if (json.ok) toast.success('Fetched — added to the knowledge base.');
+      else toast.error(json.knowledge_base_url_error ?? 'Could not read that page');
+    } catch {
+      toast.error('Failed to fetch that page');
+    } finally {
+      setUrlSyncing(false);
+    }
+  }
+
+  function handlePdfPick() {
+    pdfFileRef.current?.click();
+  }
+
+  async function handlePdfUpload(file: File) {
+    setPdfSyncing(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/api/ai-chatbot/knowledge-base/sync-pdf', { method: 'POST', body: form });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error ?? 'Failed to read that PDF');
+        return;
+      }
+      setSettings((s) => ({
+        ...s,
+        knowledge_base_pdf_name: json.knowledge_base_pdf_name ?? s.knowledge_base_pdf_name,
+        knowledge_base_pdf_text: json.knowledge_base_pdf_text ?? '',
+        knowledge_base_pdf_synced_at: json.knowledge_base_pdf_synced_at ?? null,
+        knowledge_base_pdf_error: json.knowledge_base_pdf_error ?? null,
+      }));
+      if (json.ok) toast.success('PDF read — added to the knowledge base.');
+      else toast.error(json.knowledge_base_pdf_error ?? 'Could not read that PDF');
+    } catch {
+      toast.error('Failed to read that PDF');
+    } finally {
+      setPdfSyncing(false);
+      if (pdfFileRef.current) pdfFileRef.current.value = '';
+    }
+  }
+
+  async function handleClearPdf() {
+    try {
+      const res = await fetch('/api/ai-chatbot/knowledge-base/sync-pdf', { method: 'DELETE' });
+      if (!res.ok) {
+        toast.error('Failed to remove');
+        return;
+      }
+      setSettings((s) => ({
+        ...s,
+        knowledge_base_pdf_name: '',
+        knowledge_base_pdf_text: '',
+        knowledge_base_pdf_synced_at: null,
+        knowledge_base_pdf_error: null,
+      }));
+    } catch {
+      toast.error('Failed to remove');
     }
   }
 
@@ -273,6 +364,84 @@ export function AiChatbotSettings() {
                 <p className="text-xs text-muted-foreground">
                   {settings.knowledge_base.length.toLocaleString()} / {KNOWLEDGE_BASE_MAX.toLocaleString()} characters
                 </p>
+              </div>
+
+              <div className="border-t border-border pt-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <Globe className="size-4" />
+                  From a website
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <Input
+                    value={urlInput}
+                    onChange={(e) => setUrlInput(e.target.value)}
+                    placeholder="https://yourbusiness.com"
+                    disabled={readOnly || urlSyncing}
+                  />
+                  <Button type="button" variant="outline" onClick={handleSyncUrl} disabled={readOnly || urlSyncing || !urlInput.trim()}>
+                    {urlSyncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+                    Fetch
+                  </Button>
+                </div>
+                {settings.knowledge_base_url_synced_at && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {settings.knowledge_base_url_error ? (
+                      <span className="text-red-500">Last fetch failed: {settings.knowledge_base_url_error}</span>
+                    ) : (
+                      <>
+                        Fetched {new Date(settings.knowledge_base_url_synced_at).toLocaleString()} —{' '}
+                        {settings.knowledge_base_url_text.length.toLocaleString()} characters added
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+
+              <div className="border-t border-border pt-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <FileText className="size-4" />
+                  From a PDF
+                </div>
+                <input
+                  ref={pdfFileRef}
+                  type="file"
+                  accept="application/pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handlePdfUpload(file);
+                  }}
+                />
+                <div className="mt-2 flex items-center gap-2">
+                  <Button type="button" variant="outline" onClick={handlePdfPick} disabled={readOnly || pdfSyncing}>
+                    {pdfSyncing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                    {settings.knowledge_base_pdf_name ? 'Replace PDF' : 'Upload PDF'}
+                  </Button>
+                  {settings.knowledge_base_pdf_name && (
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      {settings.knowledge_base_pdf_name}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => void handleClearPdf()}
+                          className="text-muted-foreground hover:text-foreground"
+                          title="Remove from the knowledge base"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      )}
+                    </span>
+                  )}
+                </div>
+                {settings.knowledge_base_pdf_synced_at && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {settings.knowledge_base_pdf_error ? (
+                      <span className="text-red-500">Could not read it: {settings.knowledge_base_pdf_error}</span>
+                    ) : (
+                      <>{settings.knowledge_base_pdf_text.length.toLocaleString()} characters added</>
+                    )}
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>

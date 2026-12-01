@@ -391,6 +391,13 @@ Meta's menus change, so the exact names may differ slightly.
 - **AI chatbot replies** (automatic answers to customers) have their own daily cap: trial 200, Starter 1,000, Growth
   5,000, Pro 15,000, Enterprise 50,000, plus a cap per chat per hour. Over the cap the bot stays quiet and the chat
   waits in the inbox. The chatbot also removes card numbers, OTPs and passwords before the chat goes to Gemini.
+- **Knowledge base from a website or a PDF** (Settings → AI chatbot, alongside the pasted-text box): a URL field with
+  a **Fetch** button genuinely fetches the page (SSRF-safe) and has Gemini pull out the business-relevant text; a PDF
+  upload sends the file straight to Gemini the same way a voice note does, and only the extracted text is kept, not
+  the file. Each source has its own 20,000-character budget and its own last-fetched/error status; all three sources
+  merge at reply time (chatbot replies, "Test the bot," and AI voice calls all see the same merged knowledge base),
+  capped combined at 60,000 characters. A 30-second cooldown per source guards against double-click spam. Code:
+  `src/lib/ai-chatbot/knowledge-sources.ts`. Migration 111.
 - **AI credits** (migration 100): alongside the daily caps, AI draws on a balance that can be topped up and that runs
   out. Each plan includes credits per 30-day cycle, granted by the cron (`credit-allowances`, idempotent per
   plan-month, so a plan change mid-month grants the new include at once). Support adds more from

@@ -3,6 +3,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import {
   chatbotTimeZone,
+  combinedKnowledgeBase,
   generateChatbotReply,
   normalizeChatbotSettings,
 } from '@/lib/ai-chatbot/chatbot'
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
       messages?: Array<{ role?: string; content?: string }>
     } | null
     const settings = normalizeChatbotSettings(body?.settings)
-    if (!settings.knowledge_base.trim()) {
+    if (!combinedKnowledgeBase(settings).trim()) {
       return NextResponse.json(
         { error: 'Add some knowledge first — the bot only answers from it.' },
         { status: 400 },
