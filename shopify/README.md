@@ -39,6 +39,49 @@ Shopify" banner in Settings → Shopify. Run the deploy above only after
 you're ready to go through that review; existing installs keep working
 on their old scopes (minus the new feature) until they reconnect.
 
+## Fast onboarding (Custom app)
+
+The public app above needs Shopify App Store approval, which can take
+weeks, and the no-review fallback (manual webhook paste, see
+[`docs/INTEGRATIONS.md`](../docs/INTEGRATIONS.md)) takes a new merchant
+about 30 minutes to set up by hand. A second, Custom-distribution
+Shopify app — **"Repeat Grow Fast Onboarding"** (Dev Dashboard → Repeat
+Grow org, client ID `392cf01fa0675e69454f91e54d0e0666`) — reuses the
+exact same OAuth code so the team can get a new merchant connected in
+under a minute while the public app is still in review.
+
+| Setting | Value |
+|---|---|
+| Distribution | Custom — permanent, confirmed 1 Dec 2026 |
+| App URL | `https://repeatgrow.com` |
+| Embedded | No |
+| Redirect URL | `https://repeatgrow.com/api/integrations/shopify/callback` (same as the public app) |
+| Scopes | `write_orders`, `read_fulfillments`, `read_products`, `read_customers` (same as the public app) |
+| IP allowlist | Set (not yet enforced) — Dev Dashboard → this app → Settings → IP allowlist. Required by Shopify since 20 Nov 2026 before a Custom app can install on any store outside Repeat Grow's own Partner org. **Turn on "Enforce IP allowlist" before the first real merchant install.** |
+| Server env | `SHOPIFY_CUSTOM_API_KEY`, `SHOPIFY_CUSTOM_API_SECRET` (this app's client ID / secret) |
+
+**Onboarding a merchant:**
+
+1. In Shopify Partners (partners.shopify.com → this app → **Distribution**),
+   enter the merchant's `*.myshopify.com` domain and click **Generate link**.
+   A Custom app only installs on the one store its link was generated
+   for (or stores in the same Shopify Plus organization) — it is not a
+   generic self-serve link like the public app's.
+2. Send that link to the merchant. They approve on Shopify's consent
+   screen and the connection completes exactly like the public app's
+   (webhooks auto-created, `/callback` saves the store).
+3. Once the public app is approved, new merchants go through it instead;
+   there's no automatic migration off the Custom app for ones already
+   connected through it — they'd disconnect and reconnect via the public
+   app's normal flow if that's ever wanted.
+
+Code: `shopifyAppCredentials(variant)` in `src/lib/shopify/config.ts`
+(`'public' | 'custom'`, defaults to `'public'`); `/api/integrations/shopify/install`
+picks `custom` from `?variant=custom` (a Shopify-signed request always
+forces `public` — a Custom app has no App Store listing to redirect
+from); `/callback` recovers which app a round-trip used from a prefix on
+the existing `shopify_oauth_state` cookie value, no new cookie needed.
+
 ## App Store submission checklist
 
 - [x] Public distribution selected

@@ -238,8 +238,11 @@
 - **Razorpay payment links** (sidebar → Orders & payments → Razorpay
   card): in a chat, request a payment of any amount (link icon in the chat header); a Razorpay Payment
   Link is sent in the conversation and a signed webhook marks it (and any
-  linked order) paid, expired or failed and sends a confirmation. Keys
-  are stored encrypted. Migration 064.
+  linked order) paid, expired or failed and sends a confirmation. The
+  webhook is created automatically via Razorpay's API on connect (no
+  manual dashboard paste), falling back to the old paste-it-yourself flow
+  if that call fails. Keys are stored encrypted. Migration 064 (108 for
+  the auto-created webhook).
 
 ### Catalog (product library)
 - **Catalog** (sidebar → CRM → Catalog, `/catalog`): add and edit
@@ -254,6 +257,10 @@
   needs optional REST API keys).
 - **In a chat:** a product picker (bag icon next to the composer) shares one product, a
   multi-product list or a saved **collection**, or starts an order.
+- **AI chatbot shares products too:** when a customer is browsing, the
+  chatbot searches the catalog and sends 3–5 product cards itself,
+  through the same send path. A public-sync Shopify store's real
+  collections are synced in automatically. Migration 109.
 - **Stock-aware orders:** catalog orders show a stock warning; stock is
   reduced when an order is paid and restored on cancel / refund; owners
   and admins get a low-stock notification. Migrations 076–077. Details
@@ -542,7 +549,14 @@ per-connection country code).
   screen; a merchant without a session then signs in or up and
   `/api/integrations/shopify/claim` attaches the parked connection
   (migration 082, one hour). Until approval, one-click works on
-  development stores.
+  development stores, or on any store through the Custom-distribution
+  fast-onboarding app below.
+- **Fast onboarding during App Store review:** a second, Custom-distribution
+  app ("Repeat Grow Fast Onboarding") reuses the same OAuth code
+  (`?variant=custom`) so a new merchant can connect in under a minute via
+  a per-store install link generated from the Partner Dashboard, instead
+  of the 30-minute manual webhook setup. See
+  [`shopify/README.md`](./shopify/README.md#fast-onboarding-custom-app).
 - **Free:** Shopify order messages keep sending after the trial or plan
   ends (`planExempt` in `src/lib/whatsapp/send-message.ts`).
 - **Connect with webhooks (any store):** paste the signing key from
@@ -553,8 +567,9 @@ per-connection country code).
   what's still owed on a COD/partially-paid order, and marks the order
   paid + tags it `cod-to-prepaid` once Razorpay confirms the payment
   (`payment_link.paid` webhook). Needs the account's own Razorpay
-  connection (Settings → Orders & payments) and the `write_orders` scope
-  — OAuth-connected stores need to reconnect once that scope is deployed.
+  connection (Settings → Orders & payments) and the `write_orders` scope,
+  which is live — OAuth-connected stores from before it was added see a
+  "Reconnect Shopify" prompt until they reconnect.
   `order_total`/`amount_due`/`amount_paid` are plain numbers, no ₹
   (templates supply their own). Code: `src/lib/shopify/balance-payment.ts`,
   `src/lib/shopify/schedule.ts`. Migration 105.

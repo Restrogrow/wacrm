@@ -13,15 +13,71 @@ and polish.
 
 **Migration required:** `082_shopify_pending_installs.sql`,
 `085_broadcast_retries_webhook_deliveries.sql`, `086_broadcast_pricing.sql`,
-`093_shopify_message_steps.sql`, `098_sla_escalation.sql`,
+`093_shopify_message_steps.sql`, `097_management_fee.sql`,
+`098_sla_escalation.sql`,
 `099_install_source.sql`, `100_ai_credits.sql`,
 `101_credit_low_notification.sql`, `102_shopify_app_billing.sql`,
 `103_ai_monthly_quota_and_plan_limits.sql`,
 `104_shopify_cod_out_for_delivery.sql`,
-`105_shopify_balance_payment_link.sql`.
+`105_shopify_balance_payment_link.sql`,
+`106_partner_commission_default_40.sql`,
+`107_shopify_checkout_product_url.sql`, `108_razorpay_webhook_id.sql`,
+`109_catalog_collections_source_and_domain.sql`.
 
 ### Added
 
+- **A second Shopify app for fast merchant onboarding during App Store
+  review** (1 Dec 2026): the public app's App Store submission can take
+  weeks to clear, and the manual webhook connection (no app, no review)
+  takes a new merchant about 30 minutes to set up by hand. A separate
+  Custom-distribution Shopify app ("Repeat Grow Fast Onboarding") now
+  lets the team generate a one-click install link per merchant from the
+  Shopify Partner Dashboard, reusing the exact same OAuth code as the
+  public app. `src/lib/shopify/config.ts`'s `shopifyAppCredentials()`
+  takes a `'public' | 'custom'` variant; `/api/integrations/shopify/install`
+  picks `custom` from `?variant=custom` (a Shopify-signed request — the
+  real App Store / reviewer entry point — always forces `public`, since
+  a Custom app has no listing to redirect from), and `/callback` recovers
+  which app a given OAuth round-trip used from a prefix on the existing
+  `state` cookie, no new cookies needed. Needs `SHOPIFY_CUSTOM_API_KEY` /
+  `SHOPIFY_CUSTOM_API_SECRET` set on the server (optional; the public app
+  keeps working exactly as before if they're unset). Shopify's Custom
+  apps only install on one store (or stores in the same Plus
+  organization) and, since 20 Nov 2026, need an IP allowlist before
+  installing outside your own Partner org — both are set up on the
+  "Repeat Grow Fast Onboarding" app already. No migration.
+- **AI chatbot sends real WhatsApp product cards from the catalog** (30
+  Nov 2026): until now the chatbot could only answer from the text
+  knowledge base. When a customer is browsing or asking about products,
+  it now searches the catalog (by collection name, then category, then
+  free text) and sends 3–5 cards (image, name, price, link), reusing the
+  same send path as the manual catalog-share button. A public-sync
+  store's real Shopify collections are synced into `catalog_collections`
+  automatically on every product sync (manual or the 30-minute
+  auto-sync), tagged so they never collide with a merchant's own
+  hand-built lists, and `shopify_stores.storefront_domain` lets a
+  product link use the merchant's real storefront domain instead of the
+  raw `*.myshopify.com` one. Migration 109.
+- **Razorpay webhook configured automatically, no manual dashboard
+  paste** (29 Nov 2026): connecting a Razorpay account now creates the
+  webhook via Razorpay's own API (events `payment_link.paid`,
+  `payment_link.expired`, `payment_link.cancelled`, `payment.failed`)
+  instead of asking the merchant to copy a URL and secret into their
+  Razorpay dashboard by hand. "New webhook secret" and disconnecting now
+  update or delete that same webhook instead of leaving an orphan. Falls
+  back to the old manual paste-it-yourself flow if the auto-create call
+  fails, so nothing breaks for an account Razorpay's API won't cooperate
+  with. Migration 108.
+- **Shopify "Product link" button variable for abandoned carts** (26 Nov
+  2026): every other Shopify event resolves `product_url` inline from the
+  live webhook payload; an abandoned cart can't, since the cron that
+  sends it runs minutes to hours after the raw payload is gone. It's now
+  resolved once when the checkout is first seen and carried on the row
+  for the cron to read back. Migration 107.
+- **Default partner commission raised to 40%** (26 Nov 2026): new partner
+  applications default to a 40% commission rate instead of 20% (existing
+  partners keep whatever rate they already had; an admin can still
+  override any partner's rate individually). Migration 106.
 - **Order total without ₹, "Amount paid", and a Razorpay link for the COD
   balance** (26 Nov 2026): Shopify's "Order total" variable is now a plain
   number ("1,299") instead of a currency string — templates already had
@@ -53,6 +109,16 @@ and polish.
   Shopify App Store account apart, but nothing created a real Shopify
   `AppSubscription` for it — this does, so requirement 1.2.1 is met end to
   end rather than just flagged. Migration 102.
+- **Measured management fee on WhatsApp spend** (10 Nov 2026): Repeat Grow
+  can charge an account a percentage "campaign management fee" on top of
+  what Meta bills them — Meta bills the business directly, so the fee is
+  measured here (from the count of billable messages Meta's own status
+  webhook reported, priced at a published rate card) and invoiced
+  separately, auditable line by line rather than estimated. Rate is
+  `accounts.management_fee_percent`, 0 by default (every existing
+  account); the rate card (`message_rates`) starts empty on purpose, so
+  an unset rate says "rate not set" instead of silently guessing. Shopify
+  App Store accounts have it withheld per requirement 1.2.1. Migration 097.
 - **Warning before the AI stops** (10 Nov 2026): the owners and admins of
   an account get a notification when its AI credits are running low, and
   again if they run out — so a paused chatbot is never the first sign.

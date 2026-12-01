@@ -371,6 +371,24 @@ Checks before merging: `npx tsc --noEmit`, `npx eslint src`, `npx vitest run` (a
 
 ## 11. Change log (admin-relevant)
 
+- **1 Dec 2026** — A second, Custom-distribution Shopify app ("Repeat
+  Grow Fast Onboarding", client ID `392cf01fa0675e69454f91e54d0e0666`)
+  lets the team connect a new merchant over OAuth in under a minute
+  (Partner Dashboard → Distribution → generate a per-store install link)
+  instead of the 30-minute manual webhook setup, while the public app's
+  App Store submission is still in review. Needs
+  `SHOPIFY_CUSTOM_API_KEY` / `SHOPIFY_CUSTOM_API_SECRET` on the server
+  (set). IP allowlist is populated but **not yet enforced** — turn it on
+  before the first real merchant install. No migration. Full write-up:
+  [`shopify/README.md` → Fast onboarding](../shopify/README.md#fast-onboarding-custom-app).
+- **30 Nov 2026** — AI chatbot now sends real WhatsApp product cards from
+  the catalog instead of only answering from the text knowledge base;
+  public-sync Shopify stores get their real collections auto-synced for
+  this. Migration 109. Full write-up:
+  [FEATURES.md → Catalog](./FEATURES.md#catalog).
+- **29 Nov 2026** — Razorpay webhook is now created automatically via
+  Razorpay's own API on connect, no more manual dashboard paste; falls
+  back to the old manual flow if that call fails. Migration 108.
 - **26 Nov 2026** — Shopify: "Order total" is a plain number (no more
   double-₹ in templates that already had one), new "Amount paid"
   variable, and a "Payment link for balance" button that creates a

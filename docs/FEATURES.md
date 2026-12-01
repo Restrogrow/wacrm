@@ -65,12 +65,20 @@ Meta's menus change, so the exact names may differ slightly.
   removed.
 - **In a chat:** the bag button shares one product, a multi-product list (1–30 products) or a collection, or starts an
   order request.
+- **AI chatbot can share products too:** when a customer is browsing or asking about products, the chatbot searches
+  the catalog (collection name → category → free text) and sends 3–5 product cards itself, through the same send
+  path as the manual share button; zero matches hands off instead of an awkward dangling reply. For a Shopify store
+  synced without the Admin API (the public product feed), its real collections are synced into `catalog_collections`
+  automatically, tagged `source = 'shopify'` so they never collide with a merchant's own hand-built lists, and
+  `shopify_stores.storefront_domain` lets a shared link use the merchant's real storefront domain instead of the raw
+  `*.myshopify.com` one.
 - **Stock:** when a catalog order arrives, items are matched by SKU and an out-of-stock or short item adds a warning to
   the order summary (the order is still saved as placed). Stock is reduced when an order becomes **paid**, restored on
   cancel / refund, and owners and admins are notified at 5 or fewer units.
 - **Known limits:** no variant groups (each size / colour is a product); the SKU can't be changed after creation; prices
-  are entered in rupees; the order route does not itself block out-of-stock items (the picker does).
-- **Migrations:** 076, 077.
+  are entered in rupees; the order route does not itself block out-of-stock items (the picker does); chatbot product
+  cards for an OAuth/Admin-API-connected store aren't built yet — only the public-sync collections path is.
+- **Migrations:** 076, 077, 109.
 
 ## WhatsApp spend
 
@@ -153,7 +161,11 @@ Meta's menus change, so the exact names may differ slightly.
   buy on another). Numbers saved without a country code default to +91; change it in Settings → Shopify.
 - **Limits:** reading stock and syncing customers needs the `read_products`/`read_customers` scopes — a store
   connected before those were added keeps working on the public product feed until it reconnects.
-- **Migrations:** 039, 082, 090, 093, 102, 104, 105.
+- **Fast onboarding during App Store review:** a separate Custom-distribution Shopify app ("Repeat Grow Fast
+  Onboarding") reuses the same OAuth code (`?variant=custom`) so the team can hand a new merchant a one-click
+  install link — generated per store from the Shopify Partner Dashboard — instead of the 30-minute manual webhook
+  setup, while the public app is still in review. See [`shopify/README.md`](../shopify/README.md#fast-onboarding-custom-app).
+- **Migrations:** 039, 082, 090, 093, 102, 104, 105, 107.
 
 ## WooCommerce
 
@@ -181,16 +193,18 @@ Meta's menus change, so the exact names may differ slightly.
 - **Where:** sidebar → **Orders & payments** → Razorpay card (connect); in a chat, the link icon in the chat header → **Request payment**.
 - **Who:** admins connect; agent+ can request payments.
 - **Setup:** Razorpay Dashboard → Account & Settings → API Keys → generate a key; paste the key id and secret in the
-  card and **Connect** (it is tested with a read-only call). The app then shows a webhook URL and secret **once**: in
-  Razorpay → Webhooks add them and tick `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`,
-  `payment.failed`.
+  card and **Connect** (it is tested with a read-only call). The webhook (`payment_link.paid`, `payment_link.expired`,
+  `payment_link.cancelled`, `payment.failed`) is then created automatically via Razorpay's own API — no manual
+  dashboard paste needed. "New webhook secret" and disconnecting update or delete that same webhook instead of
+  leaving an orphan. If the auto-create call fails, it falls back to the old flow: the app shows a webhook URL and
+  secret **once** for you to add by hand in Razorpay → Webhooks.
 - **Behaviour:** the link (₹1 to ₹5,00,000, expires in 7 days) is sent in the chat; a paid link marks the payment and
   the linked order paid and sends a confirmation. If the WhatsApp send fails, the Razorpay link is cancelled.
 - **Limits:** the confirmation is plain text, so it is skipped when the customer's 24-hour window is closed; the
   `payment.failed` match depends on Razorpay copying the link's notes onto the payment. This is for your customers'
   payments; Repeat Grow's own plan billing is still manual.
 - **Also used by:** the same connection powers Shopify's "Payment link for balance" button — see [Shopify](#shopify).
-- **Migration:** 064 (105 adds the Shopify columns on `payment_links`).
+- **Migration:** 064 (105 adds the Shopify columns on `payment_links`, 108 adds `webhook_id` for the auto-created webhook).
 
 ## Shiprocket
 

@@ -29,12 +29,14 @@ and the `write_orders` scope). Settings → Shopify. Code:
 `082_shopify_pending_installs.sql`, `090_shopify_auto_sync.sql`,
 `093_shopify_message_steps.sql`, `102_shopify_app_billing.sql`,
 `104_shopify_cod_out_for_delivery.sql`,
-`105_shopify_balance_payment_link.sql`.
+`105_shopify_balance_payment_link.sql`,
+`107_shopify_checkout_product_url.sql`.
 
 | Option | Keys |
 |---|---|
 | Connect with webhooks (any store) | **Customer:** webhook signing key from Shopify admin → Settings → Notifications → Webhooks. **Server:** none. |
-| Connect Shopify (one click) | **Server:** `SHOPIFY_API_KEY` (Client ID), `SHOPIFY_API_SECRET` (Client secret) from an app in the [Shopify Dev Dashboard](https://dev.shopify.com). App settings: redirect URL `https://repeatgrow.com/api/integrations/shopify/callback`, scopes `read_customers,read_fulfillments,read_products,write_orders`, protected customer data (name, phone, email, address), compliance webhooks → `https://repeatgrow.com/api/integrations/shopify/webhooks`. App config: [`shopify/shopify.app.toml`](../shopify/shopify.app.toml). Public distribution selected; App Store listing in draft — until it's approved, one-click works only on development stores. `write_orders` (added for the Razorpay balance-link flow) needs a CLI deploy and likely a re-review; already-connected stores need to reconnect once it's live. |
+| Connect Shopify (one click) | **Server:** `SHOPIFY_API_KEY` (Client ID), `SHOPIFY_API_SECRET` (Client secret) from an app in the [Shopify Dev Dashboard](https://dev.shopify.com). App settings: redirect URL `https://repeatgrow.com/api/integrations/shopify/callback`, scopes `read_customers,read_fulfillments,read_products,write_orders`, protected customer data (name, phone, email, address), compliance webhooks → `https://repeatgrow.com/api/integrations/shopify/webhooks`. App config: [`shopify/shopify.app.toml`](../shopify/shopify.app.toml). Public distribution selected; App Store submission is in review (resubmitted after fixing the reviewer's test-account password). |
+| Fast onboarding during review (one click, per merchant) | **Server:** `SHOPIFY_CUSTOM_API_KEY` / `SHOPIFY_CUSTOM_API_SECRET` from a second, Custom-distribution Shopify app ("Repeat Grow Fast Onboarding"), same redirect URL and scopes as above. `?variant=custom` on `/api/integrations/shopify/install` picks it. Shopify only lets a Custom app install on one store (or stores in the same Plus org) — the team generates a one-click install link per merchant from the Partner Dashboard (Distribution → enter store domain → Generate link) rather than it being a generic self-serve link. Needs an IP allowlist (Dev Dashboard → Settings → IP allowlist) before installing on any store outside Repeat Grow's own org — required by Shopify since 20 Nov 2026. See [`shopify/README.md`](../shopify/README.md#fast-onboarding-custom-app). |
 
 ### Calendly
 
@@ -75,7 +77,7 @@ sends a confirmation. sidebar → Orders & payments → Razorpay card. Code:
 
 | Keys | |
 |---|---|
-| **Customer** | Razorpay **Key ID + Key Secret** (Dashboard → Account & Settings → API Keys). Repeat Grow generates a webhook secret and shows the URL once; in Razorpay → Webhooks add the events `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`, `payment.failed`. |
+| **Customer** | Razorpay **Key ID + Key Secret** (Dashboard → Account & Settings → API Keys). Repeat Grow creates the webhook (`payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`, `payment.failed`) automatically via Razorpay's own API — no manual dashboard paste. Falls back to showing a webhook URL + secret once, for a manual add in Razorpay → Webhooks, if the auto-create call fails. Migration `108_razorpay_webhook_id.sql` tracks the Razorpay-side webhook id so a secret rotation or disconnect updates/deletes the same webhook instead of leaving an orphan. |
 | **Server** | None. (Our *own* plan billing is still manual: TODO #1.) |
 
 Same connection also creates the links behind Shopify's "Payment link for

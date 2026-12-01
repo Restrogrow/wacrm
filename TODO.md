@@ -256,17 +256,21 @@ each needs a backwards-compatible rollout.
 - [ ] **#45 Shopify follow-ups.** Core integration shipped (Settings →
       Shopify, migration 039); "COD out for delivery" event and a
       Razorpay payment link for the COD balance shipped 26 Nov 2026
-      (migrations 104, 105 — see `docs/FEATURES.md#shopify`). The code
-      already asks for `write_orders` (used by the balance-link flow to
-      mark an order paid), but the CLI deploy is on hold — see
-      `shopify/README.md`; once it's live, write COD "Confirm / Cancel"
-      replies back to Shopify too (tag or cancel the order — same scope
-      covers it). Also still open: finish the App Store submission
-      (public distribution chosen, listing in draft — checklist in
-      `shopify/README.md`), uninstall the app via the Admin API on
-      Disconnect, support more than one store per account, refund
-      messages (`refunds/create`), and ready-made template suggestions
-      per event.
+      (migrations 104, 105 — see `docs/FEATURES.md#shopify`); the
+      "Product link" variable for abandoned carts shipped the same day
+      (migration 107). `write_orders` is deployed and live. App Store
+      submission is in review (reference 144779; reviewer's test-account
+      login fixed and resubmitted). A second, Custom-distribution app
+      ("Repeat Grow Fast Onboarding") now lets the team onboard a new
+      merchant over OAuth in under a minute during the review wait,
+      instead of the 30-minute manual webhook setup — see
+      `shopify/README.md#fast-onboarding-custom-app`. Still open: write
+      COD "Confirm / Cancel" replies back to Shopify (tag or cancel the
+      order — `write_orders` covers it), uninstall the app via the Admin
+      API on Disconnect, support more than one store per account, refund
+      messages (`refunds/create`), chatbot product cards for
+      OAuth/Admin-API-connected stores (currently public-sync only, see
+      migration 109), and ready-made template suggestions per event.
 - [ ] **#30 Hindi interface and a mobile app** (or installable PWA with
       push notifications).
 - [ ] **#31 Marketing:** submit the directory listings (G2, Capterra,
@@ -365,8 +369,13 @@ already have an entry above are linked by number.
       - [ ] Pabbly Connect "Integrate Your App" (pabbly.com footer →
             Integrations): ask to be added; we have the REST API, signed
             webhooks and inbound webhooks.
-      - [ ] Razorpay Partner Program as a **Service Partner** (needs owner
-            sign-up + KYC). Technology Partner is for marketplaces only.
+      - [x] Razorpay webhook auto-setup shipped 2026-11-29 (migration
+            108, see `docs/FEATURES.md#razorpay-payment-links`) — no
+            more manual dashboard paste when a merchant connects.
+      - [ ] Full Razorpay OAuth "Connect" (so a merchant links their
+            account without ever pasting a key) needs Razorpay
+            **Technology Partner** approval — owner applied, ~2–3 week
+            review, pending as of 2026-11-29.
 - [ ] **WooCommerce plugin on WordPress.org** (sales idea, 2026-10-23).
       **Built 2026-10-24:** one-click connect (wc-auth + automatic
       webhooks) in Repeat Grow and in the plugin
