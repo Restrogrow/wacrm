@@ -284,6 +284,11 @@ each needs a backwards-compatible rollout.
 Done so far: `/demo` page, comparison pages (WATI / Interakt / AiSensy),
 GA4 (`G-L56ZRQGJ67`), AI crawler rules, `llms.txt`, FAQ schema, short
 titles and descriptions, LinkedIn + Trustpilot in `sameAs` and footer.
+Technical audit + indexing fixes done 1 Dec 2026 — see
+[`docs/SEO_REPORT.md`](./docs/SEO_REPORT.md) (`/partner` was missing a
+canonical tag and wasn't in the sitemap; both fixed). Submitting the
+sitemap and requesting indexing in Search Console still needs the
+account owner's own Google login — not done here.
 
 ### Blog posts, one a week (answer first, a table, an FAQ, link to /demo)
 - [ ] **WhatsApp Business API pricing in India (2026):** per-message
@@ -291,12 +296,18 @@ titles and descriptions, LinkedIn + Trustpilot in `sameAs` and footer.
       (marketing ~₹0.86 before GST since 2026-01-01); add "last updated".
 - [ ] **How to send bulk WhatsApp messages in India without getting banned.**
 - [ ] **How to get the WhatsApp green tick (blue tick) in India.**
-- [ ] **WhatsApp Business app vs WhatsApp Business API** (expand the
-      existing comparison page into a full guide with a decision table).
+- [x] **WhatsApp Business app vs WhatsApp Business API** — shipped 1 Dec
+      2026, `/blog/whatsapp-business-app-vs-api`.
 - [ ] **COD order confirmation on WhatsApp to cut RTO** (Shopify stores).
 - [ ] **20 WhatsApp marketing templates that get approved** (India examples).
-- [ ] **WhatsApp chatbot for business without code** (AI chatbot included).
-- [ ] **Click-to-WhatsApp ads: working Meta ad leads in a WhatsApp CRM.**
+- [x] **WhatsApp chatbot for business without code** — shipped 1 Dec
+      2026, `/blog/whatsapp-ai-chatbot-no-code` (covers the knowledge
+      base from URL/PDF, shipped the same day).
+- [x] **Click-to-WhatsApp ads: working Meta ad leads in a WhatsApp CRM** —
+      shipped 1 Dec 2026 as `/blog/click-to-whatsapp-ads-lead-tracking`,
+      focused on attribution (ties to Send Purchase to Meta, shipped the
+      same day). A separate post on lead *handling* (not just tracking)
+      is still open if that angle is wanted.
 - [ ] **WhatsApp CRM for real estate: site-visit follow-ups.**
 - [ ] **WhatsApp for coaching institutes: admissions, fees, parent updates.**
 - [ ] **Abandoned cart recovery on WhatsApp for Indian stores.**

@@ -35,6 +35,7 @@ const PAGES: Entry[] = [
   { path: "/demo", updated: "2026-10-22", changeFrequency: "monthly", priority: 0.9 },
   { path: "/about", updated: "2026-10-20", changeFrequency: "monthly", priority: 0.7 },
   { path: "/contact", updated: "2026-10-16", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/partner", updated: "2026-12-01", changeFrequency: "monthly", priority: 0.6 },
   { path: "/whatsapp-crm-for-ecommerce", updated: "2026-10-16", changeFrequency: "monthly", priority: 0.8 },
   { path: "/whatsapp-crm-for-real-estate", updated: "2026-10-16", changeFrequency: "monthly", priority: 0.8 },
   { path: "/whatsapp-crm-for-education", updated: "2026-10-16", changeFrequency: "monthly", priority: 0.8 },

@@ -25,6 +25,63 @@ export interface BlogPost {
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: 'click-to-whatsapp-ads-lead-tracking',
+    title: 'Click-to-WhatsApp Ads: How to Prove Which Leads Actually Bought',
+    seoTitle: 'Click-to-WhatsApp Ads: Track Leads to Sales | Repeat Grow',
+    description:
+      'Phone-number matching only catches a fraction of real sales from Click-to-WhatsApp ads. How ctwa_clid and the Conversions API for Business Messaging fix it.',
+    category: 'Marketing',
+    datePublished: '2026-12-01',
+    readMinutes: 6,
+    cover: '/blog/click-to-whatsapp-ads-lead-tracking/cover.webp',
+    coverAlt: 'A Click-to-WhatsApp ad click turning into a chat, then a sale credited back to Ads Manager',
+    keywords: [
+      'click to whatsapp ads tracking',
+      'ctwa_clid',
+      'whatsapp ads conversion tracking',
+      'conversions api for business messaging',
+      'whatsapp ad attribution',
+    ],
+  },
+  {
+    slug: 'whatsapp-ai-chatbot-no-code',
+    title: 'How to Build a WhatsApp AI Chatbot Without Writing Code',
+    seoTitle: 'WhatsApp AI Chatbot Without Code | Repeat Grow',
+    description:
+      'Build a WhatsApp AI chatbot from your website, a PDF, or pasted text — no developer, no training data pipeline, answers in your customers’ language.',
+    category: 'WhatsApp API',
+    datePublished: '2026-12-01',
+    readMinutes: 6,
+    cover: '/blog/whatsapp-ai-chatbot-no-code/cover.webp',
+    coverAlt: 'A website URL and a PDF both feeding a WhatsApp AI chatbot that replies to a customer',
+    keywords: [
+      'whatsapp ai chatbot',
+      'whatsapp chatbot without code',
+      'no code whatsapp bot',
+      'whatsapp business api chatbot',
+      'ai customer support whatsapp',
+    ],
+  },
+  {
+    slug: 'whatsapp-business-app-vs-api',
+    title: 'WhatsApp Business App vs WhatsApp Business API: Which One Do You Need?',
+    seoTitle: 'WhatsApp Business App vs API: Which Do You Need?',
+    description:
+      'The WhatsApp Business app and the WhatsApp Business API look similar but solve different problems. A plain comparison to help you pick the right one.',
+    category: 'WhatsApp API',
+    datePublished: '2026-12-01',
+    readMinutes: 7,
+    cover: '/blog/whatsapp-business-app-vs-api/cover.webp',
+    coverAlt: 'WhatsApp Business app on a phone next to the WhatsApp Business API connected to a team inbox',
+    keywords: [
+      'whatsapp business app vs api',
+      'whatsapp business api',
+      'whatsapp business app limitations',
+      'whatsapp api for business',
+      'whatsapp business multiple users',
+    ],
+  },
+  {
     slug: 'meta-tech-provider-whatsapp',
     title: 'Repeat Grow Is a Meta Tech Provider: What It Means for Your WhatsApp Business',
     seoTitle: 'Meta Tech Provider for WhatsApp | Repeat Grow',
