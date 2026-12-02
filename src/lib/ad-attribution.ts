@@ -93,7 +93,7 @@ export function adSourceLabel(c: ContactAdFields): string | null {
   return name ? `${kind}: ${name}` : kind;
 }
 
-function hostOf(url?: string | null): string | null {
+export function hostOf(url?: string | null): string | null {
   if (!url) return null;
   try {
     return new URL(url).host.replace(/^www\./, '');

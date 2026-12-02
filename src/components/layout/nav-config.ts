@@ -13,6 +13,7 @@ import {
   GitBranch,
   IndianRupee,
   LayoutDashboard,
+  Megaphone,
   MessageSquare,
   Package,
   Phone,
@@ -56,6 +57,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/daily-summary", label: "Daily summary", icon: Mail },
       { href: "/reports", label: "Reports", icon: BarChart3 },
       { href: "/whatsapp-spend", label: "WhatsApp spend", icon: Wallet },
+      { href: "/whatsapp-ads", label: "WhatsApp Ads", icon: Megaphone },
     ],
   },
   {

@@ -27,6 +27,14 @@ and polish.
 
 ### Added
 
+- **WhatsApp Ads page** (2 Dec 2026, sidebar → WhatsApp Ads): leads by ad/post
+  in a date range, whether each got a reply, and a "Needs a reply" list sorted
+  oldest-first — every one of those leads cost real ad spend. Admins and
+  owners also see paid count and revenue per ad, from Send Purchase to Meta's
+  log (migration 110). No new migration — built entirely on `contacts`
+  (migration 062) and `meta_purchase_events`. First of a tiered plan; later
+  tiers (real ad spend/ROAS via the Meta Marketing API) are a separate,
+  bigger scope and weren't started.
 - **AI chatbot knowledge base from a website URL or an uploaded PDF**
   (1 Dec 2026): until now the only way in was pasting text by hand.
   Settings → AI chatbot now has a website URL field with a **Fetch**

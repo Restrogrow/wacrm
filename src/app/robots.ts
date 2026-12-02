@@ -34,6 +34,7 @@ const PRIVATE_PATHS = [
   "/daily-summary",
   "/forms",
   "/orders",
+  "/whatsapp-ads",
   "/integrations",
   "/settings",
   "/r/",

@@ -138,6 +138,11 @@ Meta's menus change, so the exact names may differ slightly.
   ad-referral message replaces a stale one, since Meta's API wouldn't accept an event that old anyway. Code:
   `src/lib/meta-capi/purchase-event.ts`. Backfill for contacts already tagged "Paid client" before this shipped:
   `scripts/meta-capi-backfill-paid-clients.mjs` (only reaches payments within Meta's 7-day event window).
+- **WhatsApp Ads page** (sidebar → WhatsApp Ads, open to every member, no plan gate): leads grouped by ad/post for a
+  date range, reply rate, and a "Needs a reply" list (oldest-waiting first) so a lead that cost real ad spend never
+  goes quiet. Admins and owners additionally see paid count and revenue per ad, from the Send Purchase to Meta log.
+  First tier of a bigger ads plan — later tiers (real spend/ROAS via the Meta Marketing API) aren't built. Code:
+  `src/lib/whatsapp-ads/queries.ts`.
 - **Migrations:** 062, 110.
 
 ## Shopify
