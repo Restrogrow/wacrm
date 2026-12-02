@@ -425,8 +425,13 @@ already have an entry above are linked by number.
             more manual dashboard paste when a merchant connects.
       - [ ] Full Razorpay OAuth "Connect" (so a merchant links their
             account without ever pasting a key) needs Razorpay
-            **Technology Partner** approval — owner applied, ~2–3 week
-            review, pending as of 2026-11-29.
+            **Technology Partner** approval — partner-type-switch request
+            submitted 2026-12-02 via Partner dashboard ("Application
+            Received", CRM + Manage Platform, phone +917878713705,
+            repeatgrow.com). Razorpay's sales team reviews and may reach
+            out; can take ~2–3 weeks. Once approved, build the OAuth
+            Connect flow itself (task #10 in the app — separate from this
+            approval).
 - [ ] **WooCommerce plugin on WordPress.org** (sales idea, 2026-10-23).
       **Built 2026-10-24:** one-click connect (wc-auth + automatic
       webhooks) in Repeat Grow and in the plugin
