@@ -135,7 +135,7 @@ export function MetaCapiSettings() {
           <Label htmlFor="meta-dataset-id">Meta dataset ID</Label>
           <Input
             id="meta-dataset-id"
-            placeholder="e.g. 4692928230936395"
+            placeholder="The dataset ID from Events Manager → Data sources"
             value={datasetId}
             onChange={(e) => setDatasetId(e.target.value.trim())}
             disabled={loading}
