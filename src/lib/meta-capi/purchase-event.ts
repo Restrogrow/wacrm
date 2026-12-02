@@ -42,6 +42,22 @@ export function purchaseEventId(contactId: string, paymentId: string): string {
   return `paid_${contactId}_${paymentId}`;
 }
 
+/**
+ * The WhatsApp messaging token and the token Meta's Conversions API
+ * wants can need different admin permissions on Meta's side (seen in
+ * practice: "ads_management", must be admin of the ad account the
+ * dataset lives under — a WhatsApp system user isn't necessarily that).
+ * `meta_capi_access_token` (migration 113) lets Settings use a
+ * different token for just this feature, set independently of the one
+ * that sends real WhatsApp messages — falls back to the messaging
+ * token when unset, so nothing changes for an account that hasn't hit
+ * this.
+ */
+function capiToken(config: { access_token: string | null; meta_capi_access_token?: string | null }): string | null {
+  const encrypted = config.meta_capi_access_token || config.access_token;
+  return encrypted ? decrypt(encrypted) : null;
+}
+
 /** Name of the tag that, when added to a contact, counts as a sale for Send Purchase to Meta. */
 export const PAID_CLIENT_TAG = 'Paid client';
 /** Used when a plain tag add carries no specific sale amount (unlike the "Mark as paid" button or a real Razorpay payment). */
@@ -125,7 +141,7 @@ export async function sendPurchaseEvent(
 
     const { data: config } = await db
       .from('whatsapp_config')
-      .select('waba_id, access_token, meta_dataset_id, send_purchases_to_meta')
+      .select('waba_id, access_token, meta_capi_access_token, meta_dataset_id, send_purchases_to_meta')
       .eq('account_id', args.accountId)
       .maybeSingle();
 
@@ -137,12 +153,12 @@ export async function sendPurchaseEvent(
       await upsertLog(db, { ...base, ctwa_clid: ctwaClid, status: 'skipped', error: 'no Meta dataset id set in Settings' });
       return { status: 'skipped', detail: 'no Meta dataset id set in Settings' };
     }
-    if (!config?.access_token) {
+    const token = config ? capiToken(config) : null;
+    if (!token) {
       await upsertLog(db, { ...base, ctwa_clid: ctwaClid, status: 'skipped', error: 'WhatsApp is not connected' });
       return { status: 'skipped', detail: 'WhatsApp is not connected' };
     }
 
-    const token = decrypt(config.access_token as string);
     const payload: Record<string, unknown> = {
       data: [
         {
@@ -230,14 +246,13 @@ export async function sendTestPurchaseEvent(args: {
   const db = supabaseAdmin();
   const { data: config } = await db
     .from('whatsapp_config')
-    .select('waba_id, access_token, meta_dataset_id')
+    .select('waba_id, access_token, meta_capi_access_token, meta_dataset_id')
     .eq('account_id', args.accountId)
     .maybeSingle();
 
   if (!config?.meta_dataset_id) return { ok: false, httpStatus: null, detail: 'Set a Meta dataset id first' };
-  if (!config?.access_token) return { ok: false, httpStatus: null, detail: 'WhatsApp is not connected' };
-
-  const token = decrypt(config.access_token as string);
+  const token = config ? capiToken(config) : null;
+  if (!token) return { ok: false, httpStatus: null, detail: 'WhatsApp is not connected' };
   const payload: Record<string, unknown> = {
     data: [
       {

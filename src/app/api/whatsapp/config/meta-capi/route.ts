@@ -1,13 +1,19 @@
 // ============================================================
 // Settings → WhatsApp → "Send Purchase to Meta"
 //
-//   GET    { metaDatasetId, sendPurchasesToMeta }         Any member.
-//   PATCH  { meta_dataset_id, send_purchases_to_meta }    Admin+.
+//   GET    { metaDatasetId, sendPurchasesToMeta, hasCapiTokenOverride }   Any member.
+//   PATCH  { meta_dataset_id, send_purchases_to_meta, meta_capi_access_token }   Admin+.
 //
 // Deliberately separate from the main /api/whatsapp/config route: that
 // one re-verifies credentials against Meta and can re-register the
-// phone number on every save, which these two fields have nothing to
-// do with. Row is the same whatsapp_config, added in migration 110.
+// phone number on every save, which these fields have nothing to do
+// with. Row is the same whatsapp_config, added in migrations 110/113.
+//
+// meta_capi_access_token (migration 113) is an optional override: the
+// token Meta's Conversions API wants (e.g. "admin of the ad account")
+// can differ from the one that sends WhatsApp messages. Like the main
+// access token, it's never sent back to the client once saved — GET
+// only reports whether one is set.
 // ============================================================
 
 import { NextResponse } from 'next/server'
@@ -15,6 +21,7 @@ import { NextResponse } from 'next/server'
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account'
 import { recordAudit } from '@/lib/audit'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
+import { encrypt } from '@/lib/whatsapp/encryption'
 
 export async function GET() {
   try {
@@ -22,13 +29,14 @@ export async function GET() {
     const db = supabaseAdmin()
     const { data } = await db
       .from('whatsapp_config')
-      .select('meta_dataset_id, send_purchases_to_meta')
+      .select('meta_dataset_id, send_purchases_to_meta, meta_capi_access_token')
       .eq('account_id', ctx.accountId)
       .maybeSingle()
 
     return NextResponse.json({
       metaDatasetId: data?.meta_dataset_id ?? null,
       sendPurchasesToMeta: data?.send_purchases_to_meta ?? false,
+      hasCapiTokenOverride: !!data?.meta_capi_access_token,
     })
   } catch (err) {
     return toErrorResponse(err)
@@ -41,6 +49,7 @@ export async function PATCH(request: Request) {
     const body = (await request.json().catch(() => null)) as {
       meta_dataset_id?: unknown
       send_purchases_to_meta?: unknown
+      meta_capi_access_token?: unknown
     } | null
 
     const updates: Record<string, string | boolean | null> = {}
@@ -50,6 +59,13 @@ export async function PATCH(request: Request) {
     }
     if (body && 'send_purchases_to_meta' in body) {
       updates.send_purchases_to_meta = Boolean(body.send_purchases_to_meta)
+    }
+    // Empty string clears the override (falls back to the messaging
+    // token); omitting the field entirely leaves whatever's saved
+    // untouched, same as the masked-token pattern in whatsapp-config.tsx.
+    if (body && typeof body.meta_capi_access_token === 'string') {
+      const raw = body.meta_capi_access_token.trim()
+      updates.meta_capi_access_token = raw ? encrypt(raw) : null
     }
     if (Object.keys(updates).length === 0) {
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 })

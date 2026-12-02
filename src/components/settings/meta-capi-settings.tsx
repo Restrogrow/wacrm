@@ -9,7 +9,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { toast } from 'sonner';
-import { Send, Loader2, BadgeIndianRupee } from 'lucide-react';
+import { Send, Loader2, BadgeIndianRupee, Eye, EyeOff } from 'lucide-react';
 
 import { IconChip } from '@/components/icon-chip';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,8 @@ interface PurchaseEventRow {
   contact: { id: string; name: string | null; phone: string | null } | null;
 }
 
+const MASKED_CAPI_TOKEN = '••••••••••••••••';
+
 export function MetaCapiSettings() {
   const [datasetId, setDatasetId] = useState('');
   const [enabled, setEnabled] = useState(false);
@@ -39,6 +41,10 @@ export function MetaCapiSettings() {
   const [testEventCode, setTestEventCode] = useState('');
   const [testing, setTesting] = useState(false);
   const [events, setEvents] = useState<PurchaseEventRow[]>([]);
+  const [capiToken, setCapiToken] = useState('');
+  const [capiTokenEdited, setCapiTokenEdited] = useState(false);
+  const [showCapiToken, setShowCapiToken] = useState(false);
+  const [hadCapiTokenOverride, setHadCapiTokenOverride] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -50,6 +56,9 @@ export function MetaCapiSettings() {
         const data = await configRes.json();
         setDatasetId(data.metaDatasetId ?? '');
         setEnabled(Boolean(data.sendPurchasesToMeta));
+        setHadCapiTokenOverride(Boolean(data.hasCapiTokenOverride));
+        setCapiToken(data.hasCapiTokenOverride ? MASKED_CAPI_TOKEN : '');
+        setCapiTokenEdited(false);
       }
       if (eventsRes.ok) {
         const data = await eventsRes.json();
@@ -67,13 +76,20 @@ export function MetaCapiSettings() {
   async function handleSave() {
     setSaving(true);
     try {
+      const payload: Record<string, unknown> = { meta_dataset_id: datasetId, send_purchases_to_meta: enabled };
+      // Only send the token field when it was actually touched — otherwise
+      // the masked placeholder would overwrite a real saved token with
+      // literal dots. An edited-to-empty value explicitly clears it.
+      if (capiTokenEdited) payload.meta_capi_access_token = capiToken;
       const res = await fetch('/api/whatsapp/config/meta-capi', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ meta_dataset_id: datasetId, send_purchases_to_meta: enabled }),
+        body: JSON.stringify(payload),
       });
-      if (res.ok) toast.success('Saved');
-      else {
+      if (res.ok) {
+        toast.success('Saved');
+        await load();
+      } else {
         const body = await res.json().catch(() => null);
         toast.error(body?.error ?? 'Failed to save');
       }
@@ -128,6 +144,44 @@ export function MetaCapiSettings() {
             Events Manager → Data sources — the dataset connected to this WABA, not a website/ecommerce Pixel dataset.
           </p>
         </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="meta-capi-token">Access token override (optional)</Label>
+          <div className="relative">
+            <Input
+              id="meta-capi-token"
+              type={showCapiToken ? 'text' : 'password'}
+              placeholder="Leave blank to use your WhatsApp access token"
+              value={capiToken}
+              onChange={(e) => {
+                setCapiToken(e.target.value);
+                setCapiTokenEdited(true);
+              }}
+              onFocus={() => {
+                if (capiToken === MASKED_CAPI_TOKEN) {
+                  setCapiToken('');
+                  setCapiTokenEdited(true);
+                }
+              }}
+              disabled={loading}
+              className="pr-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowCapiToken((v) => !v)}
+              aria-label={showCapiToken ? 'Hide token' : 'Show token'}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {showCapiToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {hadCapiTokenOverride && !capiTokenEdited
+              ? 'A separate token is set for this feature.'
+              : 'Only needed if Meta rejects your WhatsApp token here (e.g. "must be admin of the ad account") — paste a token from a user who is admin of both the Meta app and the ad account the dataset above belongs to.'}
+          </p>
+        </div>
+
         <div className="flex items-center justify-between rounded-2xl border border-border p-3">
           <div>
             <p className="text-sm font-medium text-foreground">Send purchases to Meta</p>

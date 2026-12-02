@@ -138,6 +138,11 @@ Meta's menus change, so the exact names may differ slightly.
   ad-referral message replaces a stale one, since Meta's API wouldn't accept an event that old anyway. Code:
   `src/lib/meta-capi/purchase-event.ts`. Backfill for contacts already tagged "Paid client" before this shipped:
   `scripts/meta-capi-backfill-paid-clients.mjs` (only reaches payments within Meta's 7-day event window).
+  **Access token override** (optional, same settings card): the token that sends WhatsApp messages isn't always
+  enough for this — Meta can reject it with errors like "must be admin of the ad account" even when WhatsApp
+  messaging works fine, since the dataset's permissions are scoped separately. Paste a different token (from a user
+  who's admin of both the Meta app and the ad account the dataset belongs to) to use it for Send Purchase to Meta
+  only — never touches the token that sends real messages. Migration 113.
 - **WhatsApp Ads page** (sidebar → WhatsApp Ads, open to every member, no plan gate): leads grouped by ad/post for a
   date range, reply rate, and a "Needs a reply" list (oldest-waiting first) so a lead that cost real ad spend never
   goes quiet. A visual funnel — Leads → Replied → Paid → Delivered — shows drop-off between stages; "Ad spend" sits
