@@ -61,6 +61,18 @@ review. #4 (opt-out / STOP handling) is done — see migration 036 and
 - [ ] **#41b Calling follow-ups.** Voicemail when nobody answers, call
       hours, a TURN server for strict networks, and call events inline
       in the chat thread.
+      - [ ] Call permission conversion (raised 2 Dec 2026): customers often
+        don't notice/act on the `call_permission_request` message — this
+        can't be skipped (Meta's own Calling API blocks the call server-side
+        without it; consent collected elsewhere, e.g. at Shopify checkout,
+        doesn't substitute). What's actually controllable: better request
+        wording than the current generic `DEFAULT_PERMISSION_TEXT`
+        (`lib/whatsapp/calling.ts`), and having the agent/AI prime the
+        customer in normal chat right before sending it. An automatic
+        reminder resend (when Meta's own rate limit allows another request)
+        was scoped but not built — would need a new `contacts` column to
+        track when we last asked, since permission status today is only
+        ever read live from Meta, nothing is stored locally.
 - [x] **#41c Call a lead in one click** (2026-10-19). Call button on
       the Contacts list, the contact panel and pipeline deal cards; it
       opens the lead's chat if they have none (`contact_id` on
@@ -220,6 +232,32 @@ each needs a backwards-compatible rollout.
       see `docs/FEATURES.md#ai-suggestions-and-lead-score`. Not yet:
       suggestions on every inbound message, scores usable as segment /
       automation fields.)
+- [ ] **#49 WhatsApp Ads, Tier 2 and 3** (brainstormed 2 Dec 2026 — Tier 1
+      shipped same day, see CHANGELOG). Tier 1 built: leads/replies/paid-
+      revenue/delivered funnel from data already captured.
+      - [ ] **Tier 2 — real ad spend/ROAS.** Needs the Meta Marketing API
+        (`ads_management`/`ads_read` — a separate permission from the WABA
+        one, its own Meta app review), a per-account ad-account connect
+        flow, and pulling campaign/spend via the Ads Insights API to match
+        against our own revenue. Big scope; not started.
+      - [ ] **Tier 3 — AI-assisted.** Some of this doesn't need Tier 2:
+        flag ads with low reply/conversion vs the account's own average
+        (pure Tier 1 data), and group the existing lead-scoring output by
+        ad source. "Wasted spend in ₹" specifically needs Tier 2's cost
+        data. AI-written ad copy suggestions discussed, lower confidence
+        value, not scoped further.
+      - [ ] **Delivered stage, Shopify orders.** The funnel's Delivered
+        count only reads `whatsapp_orders` today; a Shopify-synced order's
+        fulfillment status isn't joined in — `shopify_events` is a
+        webhook-delivery log keyed by phone/topic, not a per-contact order
+        record, so there's no reliable join yet (see
+        `lib/whatsapp-ads/queries.ts`).
+      - [ ] **Payments, discussed alongside this:** unpaid-payment-link
+        reminders (`payment_links` already tracks status, just needs a
+        cron), AI drafting a payment request when it detects purchase
+        intent + agreed price, dunning/escalating reminders for unpaid
+        invoices, splitting a large amount into WhatsApp-sent installments.
+        None started.
 - [ ] **#32 Daily WhatsApp summary.** Email version done (migration
       044, Settings → Daily summary, owner picks on/off, hour, recipients).
       Still to do: the WhatsApp version. Original note: every day at 12 pm, send the

@@ -38,6 +38,8 @@ export interface WhatsAppAdsData {
     paid: number | null;
     revenue: number | null;
     conversionPct: number | null;
+    /** Completed `whatsapp_orders` only — a Shopify-synced order's delivery isn't wired into this yet (shopify_events has no reliable per-contact join today). Null for non-admins, same as paid/revenue. */
+    delivered: number | null;
   };
   ads: AdGroupRow[];
   needsReply: NeedsReplyRow[];
@@ -86,7 +88,15 @@ export async function loadWhatsAppAdsData(
   const contacts = (contactsRaw ?? []) as ContactRow[];
 
   const empty: WhatsAppAdsData = {
-    totals: { leads: 0, replied: 0, repliedPct: 0, paid: adminClient ? 0 : null, revenue: adminClient ? 0 : null, conversionPct: adminClient ? 0 : null },
+    totals: {
+      leads: 0,
+      replied: 0,
+      repliedPct: 0,
+      paid: adminClient ? 0 : null,
+      revenue: adminClient ? 0 : null,
+      conversionPct: adminClient ? 0 : null,
+      delivered: adminClient ? 0 : null,
+    },
     ads: [],
     needsReply: [],
     isAdmin: !!adminClient,
@@ -121,6 +131,23 @@ export async function loadWhatsAppAdsData(
     }
   }
 
+  let deliveredContactIds = new Set<string>();
+  if (adminClient) {
+    // whatsapp_orders only (agent/catalog orders placed through WhatsApp).
+    // A Shopify-synced order's delivery status isn't included — shopify_events
+    // is a webhook-delivery log keyed by phone/topic, not a per-contact order
+    // record, so there's no reliable join today. Noted in FEATURES.md as a
+    // follow-up rather than guessed at here.
+    const { data: orderRows, error: orderErr } = await adminClient
+      .from('whatsapp_orders')
+      .select('contact_id')
+      .eq('account_id', args.accountId)
+      .eq('status', 'completed')
+      .in('contact_id', contactIds);
+    if (orderErr) throw new Error(orderErr.message);
+    deliveredContactIds = new Set((orderRows ?? []).map((r) => r.contact_id as string).filter(Boolean));
+  }
+
   let paidByContact = new Map<string, number>();
   if (adminClient) {
     const { data: paidRows, error: paidErr } = await adminClient
@@ -145,6 +172,7 @@ export async function loadWhatsAppAdsData(
   let totalReplied = 0;
   let totalPaidContacts = 0;
   let totalRevenue = 0;
+  let totalDelivered = 0;
 
   for (const c of contacts) {
     const { key, label, type } = groupKeyFor(c);
@@ -167,6 +195,7 @@ export async function loadWhatsAppAdsData(
         totalPaidContacts += 1;
         totalRevenue += paidAmount;
       }
+      if (deliveredContactIds.has(c.id)) totalDelivered += 1;
     }
 
     groups.set(key, g);
@@ -183,6 +212,7 @@ export async function loadWhatsAppAdsData(
       paid: adminClient ? totalPaidContacts : null,
       revenue: adminClient ? totalRevenue : null,
       conversionPct: adminClient ? (leads ? Math.round((totalPaidContacts / leads) * 100) : 0) : null,
+      delivered: adminClient ? totalDelivered : null,
     },
     ads: [...groups.values()].sort((a, b) => b.leads - a.leads),
     needsReply: needsReply.slice(0, NEEDS_REPLY_LIMIT),

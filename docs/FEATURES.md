@@ -140,8 +140,11 @@ Meta's menus change, so the exact names may differ slightly.
   `scripts/meta-capi-backfill-paid-clients.mjs` (only reaches payments within Meta's 7-day event window).
 - **WhatsApp Ads page** (sidebar → WhatsApp Ads, open to every member, no plan gate): leads grouped by ad/post for a
   date range, reply rate, and a "Needs a reply" list (oldest-waiting first) so a lead that cost real ad spend never
-  goes quiet. Admins and owners additionally see paid count and revenue per ad, from the Send Purchase to Meta log.
-  First tier of a bigger ads plan — later tiers (real spend/ROAS via the Meta Marketing API) aren't built. Code:
+  goes quiet. A visual funnel — Leads → Replied → Paid → Delivered — shows drop-off between stages; "Ad spend" sits
+  above it as an honestly-locked stage (needs the Meta Marketing API, not built) rather than invented. Admins and
+  owners additionally see paid count and revenue per ad (Send Purchase to Meta log) and a Delivered count (completed
+  `whatsapp_orders` only — a Shopify order's delivery status isn't joined in yet). First tier of a bigger ads plan —
+  later tiers (real spend/ROAS, AI-flagged underperforming ads) aren't built, see `TODO.md`. Code:
   `src/lib/whatsapp-ads/queries.ts`.
 - **Migrations:** 062, 110.
 

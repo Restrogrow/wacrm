@@ -27,14 +27,20 @@ and polish.
 
 ### Added
 
-- **WhatsApp Ads page** (2 Dec 2026, sidebar → WhatsApp Ads): leads by ad/post
-  in a date range, whether each got a reply, and a "Needs a reply" list sorted
-  oldest-first — every one of those leads cost real ad spend. Admins and
-  owners also see paid count and revenue per ad, from Send Purchase to Meta's
-  log (migration 110). No new migration — built entirely on `contacts`
-  (migration 062) and `meta_purchase_events`. First of a tiered plan; later
-  tiers (real ad spend/ROAS via the Meta Marketing API) are a separate,
-  bigger scope and weren't started.
+- **WhatsApp Ads page, with a full "click to money" funnel** (2 Dec 2026,
+  sidebar → WhatsApp Ads): leads by ad/post in a date range, whether each got
+  a reply, and a "Needs a reply" list sorted oldest-first — every one of those
+  leads cost real ad spend. A visual funnel shows Leads → Replied → Paid →
+  Delivered with drop-off between stages; Ad spend sits at the top as an
+  honestly-locked stage (needs the Meta Marketing API — a separate permission
+  and app review, not built) rather than guessed at. Admins and owners also
+  see paid count and revenue per ad, from Send Purchase to Meta's log
+  (migration 110), and a Delivered count from completed WhatsApp orders
+  (Shopify order delivery isn't wired into this yet). No new migration — built
+  entirely on `contacts` (migration 062), `meta_purchase_events` and
+  `whatsapp_orders`. First of a tiered plan; later tiers (real ad spend/ROAS,
+  AI-flagged underperforming ads) are a separate, bigger scope and weren't
+  started — see `TODO.md`.
 - **AI chatbot knowledge base from a website URL or an uploaded PDF**
   (1 Dec 2026): until now the only way in was pasting text by hand.
   Settings → AI chatbot now has a website URL field with a **Fetch**

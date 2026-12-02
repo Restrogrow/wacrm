@@ -6,7 +6,7 @@
 // (meta_purchase_events, migration 110). No plan gate — mirrors Reports.
 
 import { useEffect, useMemo, useState } from 'react'
-import { AlarmClock, Megaphone, MessageCircle, Target } from 'lucide-react'
+import { AlarmClock, Lock, Megaphone, MessageCircle, Target, TrendingDown } from 'lucide-react'
 
 import { EmptyState } from '@/components/dashboard/empty-state'
 import { Skeleton } from '@/components/dashboard/skeleton'
@@ -53,6 +53,88 @@ function useAdsData(range: ReportRange): Section {
   return result && result.key === key ? result.section : { state: 'loading' }
 }
 
+interface FunnelStage {
+  label: string
+  value: number | null
+  hint?: string
+  locked?: boolean
+  lockedReason?: string
+}
+
+/**
+ * Lead -> Replied -> Paid -> Delivered, as a real visual funnel (not just
+ * a KPI grid) — the "crazy" full-loop view: ad spend sits at the top as a
+ * locked stage rather than invented data, since real spend needs the Meta
+ * Marketing API (a separate permission + app review, not built — see
+ * TODO.md "WhatsApp Ads Tier 2").
+ */
+function Funnel({ data, currency }: { data: WhatsAppAdsData; currency: string }) {
+  const stages: FunnelStage[] = [
+    { label: 'Ad spend', value: null, locked: true, lockedReason: 'Connect your Ads account — coming soon' },
+    { label: 'Leads', value: data.totals.leads, hint: 'Messaged you from a Click-to-WhatsApp ad' },
+    { label: 'Replied', value: data.totals.replied, hint: 'Got an answer, human or bot' },
+    {
+      label: 'Paid',
+      value: data.totals.paid,
+      locked: !data.isAdmin,
+      lockedReason: 'Admins and owners only',
+      hint: data.totals.revenue != null ? formatCurrency(data.totals.revenue, currency) + ' total' : undefined,
+    },
+    {
+      label: 'Delivered',
+      value: data.totals.delivered,
+      locked: !data.isAdmin,
+      lockedReason: 'Admins and owners only',
+      hint: data.isAdmin ? 'Completed WhatsApp orders only — Shopify delivery not wired in yet' : undefined,
+    },
+  ]
+  const base = Math.max(data.totals.leads, 1)
+
+  return (
+    <div className="space-y-3">
+      {stages.map((s, i) => {
+        const prev = i > 0 ? stages[i - 1] : null
+        const dropPct =
+          prev && prev.value != null && s.value != null && prev.value > 0
+            ? Math.round(((prev.value - s.value) / prev.value) * 100)
+            : null
+        const widthPct = s.locked ? 100 : s.value != null ? Math.max(4, Math.round((s.value / base) * 100)) : 0
+        return (
+          <div key={s.label}>
+            <div className="mb-1 flex items-center justify-between text-xs">
+              <span className="font-semibold text-foreground">{s.label}</span>
+              <span className="flex items-center gap-2 text-muted-foreground">
+                {dropPct !== null && dropPct > 0 && (
+                  <span className="flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
+                    <TrendingDown className="size-3" />
+                    {dropPct}%
+                  </span>
+                )}
+                {s.hint}
+              </span>
+            </div>
+            <div className="h-9 overflow-hidden rounded-xl bg-muted">
+              {s.locked ? (
+                <div className="flex h-full items-center gap-2 rounded-xl border border-dashed border-border px-3 text-xs text-muted-foreground">
+                  <Lock className="size-3.5" />
+                  {s.lockedReason ?? 'Locked'}
+                </div>
+              ) : (
+                <div
+                  className="flex h-full items-center rounded-xl bg-primary px-3 text-sm font-bold tabular-nums text-primary-foreground transition-all"
+                  style={{ width: `${widthPct}%` }}
+                >
+                  {(s.value ?? 0).toLocaleString()}
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function waitingLabel(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime()
   const hours = Math.floor(ms / 3_600_000)
@@ -88,31 +170,27 @@ export default function WhatsAppAdsPage() {
 
       {section.state === 'ready' && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ReportPanel
+            icon={TrendingDown}
+            title="Full funnel"
+            subtitle={`Click to money — ${describeRange(range)}`}
+            note="Ad spend needs a separate Meta Marketing API connection (its own permission and app review) — not built yet, shown here as the next step rather than guessed at."
+          >
+            <Funnel data={section.data} currency={defaultCurrency} />
+          </ReportPanel>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Kpi label="Ad leads" value={section.data.totals.leads.toLocaleString()} hint={describeRange(range)} />
             <Kpi
               label="Got a reply"
               value={`${section.data.totals.repliedPct}%`}
               hint={`${section.data.totals.replied.toLocaleString()} of ${section.data.totals.leads.toLocaleString()}`}
             />
-            <RequireRole
-              min="admin"
-              fallback={<Kpi label="Paid" value="—" hint="Admins only" />}
-            >
-              <Kpi
-                label="Paid"
-                value={(section.data.totals.paid ?? 0).toLocaleString()}
-                hint={`${section.data.totals.conversionPct ?? 0}% of leads`}
-              />
-            </RequireRole>
-            <RequireRole
-              min="admin"
-              fallback={<Kpi label="Revenue" value="—" hint="Admins only" />}
-            >
+            <RequireRole min="admin" fallback={<Kpi label="Revenue" value="—" hint="Admins only" />}>
               <Kpi
                 label="Revenue"
                 value={formatCurrency(section.data.totals.revenue ?? 0, defaultCurrency)}
-                hint="Sent to Meta as Purchase events"
+                hint={`${section.data.totals.conversionPct ?? 0}% of leads paid`}
               />
             </RequireRole>
           </div>
