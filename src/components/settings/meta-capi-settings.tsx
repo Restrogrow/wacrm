@@ -45,6 +45,7 @@ export function MetaCapiSettings() {
   const [capiTokenEdited, setCapiTokenEdited] = useState(false);
   const [showCapiToken, setShowCapiToken] = useState(false);
   const [hadCapiTokenOverride, setHadCapiTokenOverride] = useState(false);
+  const [adAccountId, setAdAccountId] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -59,6 +60,7 @@ export function MetaCapiSettings() {
         setHadCapiTokenOverride(Boolean(data.hasCapiTokenOverride));
         setCapiToken(data.hasCapiTokenOverride ? MASKED_CAPI_TOKEN : '');
         setCapiTokenEdited(false);
+        setAdAccountId(data.metaAdAccountId ?? '');
       }
       if (eventsRes.ok) {
         const data = await eventsRes.json();
@@ -76,7 +78,11 @@ export function MetaCapiSettings() {
   async function handleSave() {
     setSaving(true);
     try {
-      const payload: Record<string, unknown> = { meta_dataset_id: datasetId, send_purchases_to_meta: enabled };
+      const payload: Record<string, unknown> = {
+        meta_dataset_id: datasetId,
+        send_purchases_to_meta: enabled,
+        meta_ad_account_id: adAccountId,
+      };
       // Only send the token field when it was actually touched — otherwise
       // the masked placeholder would overwrite a real saved token with
       // literal dots. An edited-to-empty value explicitly clears it.
@@ -179,6 +185,21 @@ export function MetaCapiSettings() {
             {hadCapiTokenOverride && !capiTokenEdited
               ? 'A separate token is set for this feature.'
               : 'Only needed if Meta rejects your WhatsApp token here (e.g. "must be admin of the ad account") — paste a token from a user who is admin of both the Meta app and the ad account the dataset above belongs to.'}
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="meta-ad-account-id">Ad account ID (optional)</Label>
+          <Input
+            id="meta-ad-account-id"
+            placeholder="e.g. act_1234567890 or just 1234567890"
+            value={adAccountId}
+            onChange={(e) => setAdAccountId(e.target.value.trim())}
+            disabled={loading}
+          />
+          <p className="text-xs text-muted-foreground">
+            Events Manager / Ads Manager → account settings. Lets the WhatsApp Ads page show real ad spend and ROAS
+            instead of a locked placeholder.
           </p>
         </div>
 

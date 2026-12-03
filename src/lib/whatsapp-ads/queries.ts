@@ -41,6 +41,10 @@ export interface WhatsAppAdsData {
     /** Completed `whatsapp_orders` only — a Shopify-synced order's delivery isn't wired into this yet (shopify_events has no reliable per-contact join today). Null for non-admins, same as paid/revenue. */
     delivered: number | null;
   };
+  /** Real spend from Meta's Marketing API (Tier 2) — set by the API route, not this query, since it needs the decrypted token. Null until an admin connects an ad account. */
+  spend?: { amount: number; currency: string } | null;
+  /** Whether `whatsapp_config.meta_ad_account_id` is set — distinguishes "not connected yet" from "connected, zero spend". */
+  adAccountConnected?: boolean;
   ads: AdGroupRow[];
   needsReply: NeedsReplyRow[];
   isAdmin: boolean;

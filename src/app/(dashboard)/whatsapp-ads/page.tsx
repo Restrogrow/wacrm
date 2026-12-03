@@ -59,18 +59,35 @@ interface FunnelStage {
   hint?: string
   locked?: boolean
   lockedReason?: string
+  /** A currency amount (ad spend) has no shared scale with the lead-count bars below it — shown as its own full-width row instead of a proportional bar. */
+  infoText?: string
 }
 
 /**
  * Lead -> Replied -> Paid -> Delivered, as a real visual funnel (not just
- * a KPI grid) — the "crazy" full-loop view: ad spend sits at the top as a
- * locked stage rather than invented data, since real spend needs the Meta
- * Marketing API (a separate permission + app review, not built — see
- * TODO.md "WhatsApp Ads Tier 2").
+ * a KPI grid). Ad spend (Tier 2) is real once an admin sets a Meta ad
+ * account ID in Settings — src/lib/whatsapp-ads/ad-spend.ts reads it from
+ * Meta's Marketing API (Ads Insights, read-only). Locked until then,
+ * rather than inventing a number.
  */
 function Funnel({ data, currency }: { data: WhatsAppAdsData; currency: string }) {
+  const spend = data.spend ?? null;
+  const roas = spend && spend.amount > 0 && data.totals.revenue != null && spend.currency === currency
+    ? data.totals.revenue / spend.amount
+    : null;
   const stages: FunnelStage[] = [
-    { label: 'Ad spend', value: null, locked: true, lockedReason: 'Connect your Ads account — coming soon' },
+    spend
+      ? {
+          label: 'Ad spend',
+          value: null,
+          infoText: `${formatCurrency(spend.amount, spend.currency)}${roas != null ? ` — ${roas.toFixed(1)}x ROAS` : ''}`,
+        }
+      : {
+          label: 'Ad spend',
+          value: null,
+          locked: !data.isAdmin || !data.adAccountConnected,
+          lockedReason: data.isAdmin ? 'Add an ad account ID in Settings → WhatsApp' : 'Admins and owners only',
+        },
     { label: 'Leads', value: data.totals.leads, hint: 'Messaged you from a Click-to-WhatsApp ad' },
     { label: 'Replied', value: data.totals.replied, hint: 'Got an answer, human or bot' },
     {
@@ -118,6 +135,10 @@ function Funnel({ data, currency }: { data: WhatsAppAdsData; currency: string })
                 <div className="flex h-full items-center gap-2 rounded-xl border border-dashed border-border px-3 text-xs text-muted-foreground">
                   <Lock className="size-3.5" />
                   {s.lockedReason ?? 'Locked'}
+                </div>
+              ) : s.infoText ? (
+                <div className="flex h-full items-center rounded-xl border border-border bg-background px-3 text-sm font-bold tabular-nums text-foreground">
+                  {s.infoText}
                 </div>
               ) : (
                 <div
@@ -174,7 +195,11 @@ export default function WhatsAppAdsPage() {
             icon={TrendingDown}
             title="Full funnel"
             subtitle={`Click to money — ${describeRange(range)}`}
-            note="Ad spend needs a separate Meta Marketing API connection (its own permission and app review) — not built yet, shown here as the next step rather than guessed at."
+            note={
+              section.data.spend
+                ? undefined
+                : 'Add a Meta ad account ID in Settings → WhatsApp to see real ad spend and ROAS here.'
+            }
           >
             <Funnel data={section.data} currency={defaultCurrency} />
           </ReportPanel>
