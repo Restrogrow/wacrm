@@ -235,11 +235,15 @@ each needs a backwards-compatible rollout.
 - [ ] **#49 WhatsApp Ads, Tier 2 and 3** (brainstormed 2 Dec 2026 — Tier 1
       shipped same day, see CHANGELOG). Tier 1 built: leads/replies/paid-
       revenue/delivered funnel from data already captured.
-      - [ ] **Tier 2 — real ad spend/ROAS.** Needs the Meta Marketing API
-        (`ads_management`/`ads_read` — a separate permission from the WABA
-        one, its own Meta app review), a per-account ad-account connect
-        flow, and pulling campaign/spend via the Ads Insights API to match
-        against our own revenue. Big scope; not started.
+      - [x] **Tier 2 — real ad spend/ROAS.** Shipped 2026-12-03 (migration
+        114, `lib/whatsapp-ads/ad-spend.ts`): admin pastes a Meta ad
+        account ID in Settings → WhatsApp, the funnel's "Ad spend" stage
+        reads real spend via the Ads Insights API (read-only `ads_read`,
+        not `ads_management`) and shows ROAS against our own revenue when
+        currencies match. Works today in Development Mode for the app's
+        own admins/testers; needs `ads_read` Advanced Access (App Review,
+        with a real screencast of this feature) to work for other
+        merchants' ad accounts at scale — not submitted yet.
       - [ ] **Tier 3 — AI-assisted.** Some of this doesn't need Tier 2:
         flag ads with low reply/conversion vs the account's own average
         (pure Tier 1 data), and group the existing lead-scoring output by
