@@ -437,6 +437,22 @@ already have an entry above are linked by number.
       - [x] Razorpay webhook auto-setup shipped 2026-11-29 (migration
             108, see `docs/FEATURES.md#razorpay-payment-links`) — no
             more manual dashboard paste when a merchant connects.
+      - [x] **Abandoned-cart recovery: in-chat Razorpay payment + live
+            stock check** shipped 2026-12-04 (migration 115,
+            `lib/shopify/balance-payment.ts`). Mapping an
+            `abandoned_checkout` step's URL button to the existing
+            "Razorpay payment link" variable now works for a cart (not
+            just an order balance) — customer pays the cart total right
+            in WhatsApp, no redirect to Shopify checkout. Skipped if
+            every line item has since sold out (checked live against
+            the account's synced catalog, not the frozen enqueue-time
+            snapshot). The "complete purchase inline, in the Flows
+            builder" version from the original brainstorm was scoped
+            down to this — Flows has no Shopify-event trigger today, so
+            that would have meant rebuilding the trigger system; this
+            delivers the same customer-facing outcome on the existing,
+            already-firing Shopify event pipeline instead. Migration
+            not yet applied in prod — see pending SQL below.
       - [ ] Full Razorpay OAuth "Connect" (so a merchant links their
             account without ever pasting a key) needs Razorpay
             **Technology Partner** approval — partner-type-switch request
