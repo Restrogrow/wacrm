@@ -421,6 +421,16 @@ already have an entry above are linked by number.
       - [x] Shiprocket App Store developer program: request submitted
             2026-10-23 by the owner. Wait for their team to reach out,
             then follow their developer-portal onboarding and review.
+      - [ ] **Shopify App Store listing** ("Repeat Grow" public app,
+            Partners org 5251572): automated technical checks (auth,
+            redirect, compliance webhooks, HMAC, TLS) passed and
+            submitted for human review 2026-12-04. ⚠️ Submitted while
+            production was mid-outage (Supabase egress quota block,
+            see `docs/FEATURES.md`/CHANGELOG) — if the reviewer tests
+            install during that window, this submission may get
+            rejected and need resubmitting once the Supabase Pro
+            upgrade is confirmed live. Reviewer responds by email to
+            teamrepeatgrow@gmail.com.
       - [ ] Pabbly Connect "Integrate Your App" (pabbly.com footer →
             Integrations): ask to be added; we have the REST API, signed
             webhooks and inbound webhooks.
