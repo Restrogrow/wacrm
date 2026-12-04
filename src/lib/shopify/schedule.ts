@@ -613,6 +613,7 @@ export async function dispatchScheduled(
       const buttons = Array.isArray(template?.buttons) ? template.buttons : [];
       const resolved = await resolveBalancePaymentUrl(db, store, {
         shopifyOrderId: claimed.shopify_order_id,
+        checkoutToken: claimed.checkout_token,
         conversationId,
         contactId,
         templateButtonUrl: (buttons[claimed.url_button_index] as TemplateButton | undefined)

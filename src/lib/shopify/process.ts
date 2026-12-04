@@ -43,6 +43,7 @@ import {
   contactPhoneOf,
   customerNamesOf,
   firstLineItemVariantId,
+  lineItemVariantIds,
   formatAddress,
   isAutomatedCheckout,
   isCashOnDelivery,
@@ -724,6 +725,10 @@ async function onCheckout(
       // stored row, not the raw webhook payload. Same reason `items`
       // above is a pre-formatted string rather than the raw array.
       product_url: await resolveProductUrl(db, store.account_id, checkout.line_items),
+      // Ids only (no titles/prices) — the live stock check at send time
+      // looks these up fresh in the account's own synced catalog rather
+      // than trusting whatever stock the webhook saw hours earlier.
+      line_item_variant_ids: lineItemVariantIds(checkout.line_items),
       recovery_url: checkout.abandoned_checkout_url ?? null,
       last_activity_at: checkout.updated_at ?? new Date().toISOString(),
     },

@@ -158,8 +158,11 @@ export interface MessageContext {
    * Always null here — a Razorpay payment link can't exist until the
    * send actually happens, so this is never looked up from context.
    * `dispatchScheduled()` resolves it live when a step maps its URL
-   * button to this variable. Kept in `MessageContext` only so it has a
-   * place in `SHOPIFY_VARIABLES` and the button-mapping dropdown.
+   * button to this variable — for an order (balance due) or, on an
+   * `abandoned_checkout` step, the cart's own total (see
+   * `lib/shopify/balance-payment.ts`'s `resolveCheckoutPaymentUrl`).
+   * Kept in `MessageContext` only so it has a place in
+   * `SHOPIFY_VARIABLES` and the button-mapping dropdown.
    */
   balance_payment_url: string | null;
   /**
@@ -228,7 +231,7 @@ export const SHOPIFY_VARIABLES: {
   },
   {
     key: 'balance_payment_url',
-    label: 'Payment link for balance',
+    label: 'Razorpay payment link (balance due, or cart total on an abandoned-cart step)',
     example: 'i/AbCdEfG',
   },
   {
@@ -445,6 +448,14 @@ export function firstLineItemVariantId(lineItems: unknown): string | null {
   if (!Array.isArray(lineItems) || lineItems.length === 0) return null;
   const first = lineItems[0] as Json;
   return str(first?.variant_id);
+}
+
+/** Every line item's Shopify variant id, for a stock check against the account's own synced catalog. */
+export function lineItemVariantIds(lineItems: unknown): string[] {
+  if (!Array.isArray(lineItems)) return [];
+  return lineItems
+    .map((li: Json) => str(li?.variant_id))
+    .filter((id): id is string => id !== null);
 }
 
 /** Path + query, no leading slash — "products/black-oversized-tee". Null if not a URL. */

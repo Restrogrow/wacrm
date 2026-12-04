@@ -8,6 +8,7 @@ import {
   contactPhoneOf,
   countBodyVariables,
   firstLineItemVariantId,
+  lineItemVariantIds,
   formatAddress,
   isAutomatedCheckout,
   isCashOnDelivery,
@@ -338,6 +339,20 @@ describe('firstLineItemVariantId', () => {
     expect(firstLineItemVariantId([])).toBeNull();
     expect(firstLineItemVariantId(null)).toBeNull();
     expect(firstLineItemVariantId([{ title: 'Gift wrap' }])).toBeNull();
+  });
+});
+
+describe('lineItemVariantIds', () => {
+  it('collects every line item\'s variant id', () => {
+    expect(
+      lineItemVariantIds([{ variant_id: 48501234567 }, { variant_id: 999 }])
+    ).toEqual(['48501234567', '999']);
+  });
+
+  it('skips lines with no variant id and is empty for no items', () => {
+    expect(lineItemVariantIds([{ title: 'Gift wrap' }, { variant_id: 1 }])).toEqual(['1']);
+    expect(lineItemVariantIds([])).toEqual([]);
+    expect(lineItemVariantIds(null)).toEqual([]);
   });
 });
 
