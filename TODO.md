@@ -463,10 +463,18 @@ already have an entry above are linked by number.
             (already paced in `messaging-limit.ts`), which this doesn't
             touch. Found live on Mom Purfumes: 487 of 1,663 failed sends
             in 7 days were 130429s, all from a continuously-running
-            cart-recovery sequence. Journeys (`lib/journeys/process.ts`)
-            has the same unthrottled dispatch-loop shape and could hit
-            the same ceiling on a high-volume account — not fixed here,
-            same pattern to apply if it comes up.
+            cart-recovery sequence.
+      - [x] **Same throttle, everywhere else it was missing** shipped
+            2026-12-10 (`ebb344c`): reviewed every cron-driven bulk-send
+            loop for the same bug — `lib/journeys/process.ts` (100ms
+            gap), `lib/scheduled-messages/process.ts` (150ms), and
+            `lib/whatsapp/billing-hold-process.ts`'s held-message
+            release after a billing hold clears (200ms, since that one
+            can flush up to 60 messages for the exact account that was
+            just struggling). `lib/broadcasts/scheduled.ts` was checked
+            too and deliberately left alone — its `CONCURRENCY = 10`
+            chunking already has a documented rationale against Meta's
+            throughput ceiling, unlike the other three.
       - [ ] Full Razorpay OAuth "Connect" (so a merchant links their
             account without ever pasting a key) needs Razorpay
             **Technology Partner** approval — partner-type-switch request
