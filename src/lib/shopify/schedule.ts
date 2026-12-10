@@ -437,15 +437,33 @@ export async function processDueShopifyMessages(limit = 50): Promise<number> {
   const quietCache = new Map<string, { quiet: boolean; resumeAt: Date }>();
 
   let sent = 0;
+  let dispatchedThisRun = 0;
   for (const row of due) {
     try {
       if (await deferForQuietHours(db, row, quietCache)) continue;
+      // A high-volume account (e.g. a bulk abandoned-cart sequence)
+      // firing this many Graph API calls back-to-back with no gap hits
+      // Meta's own per-second rate limit (error 130429) well before the
+      // 24-hour messaging-limit quota ever comes into play — that one's
+      // tracked in messaging-limit.ts, but nothing paces raw send
+      // *speed*. A small gap between dispatches keeps a single cron
+      // tick under Meta's throughput ceiling without changing how often
+      // the cron itself runs.
+      if (dispatchedThisRun > 0) await sleep(DISPATCH_GAP_MS);
+      dispatchedThisRun++;
       if (await dispatchScheduled(db, row.id, row)) sent++;
     } catch (err) {
       console.error('[shopify] scheduled send blew up:', err);
     }
   }
   return sent;
+}
+
+/** ~5/sec — comfortably under Meta's per-number throughput ceiling even on a cold/low tier. */
+const DISPATCH_GAP_MS = 200;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
