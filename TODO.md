@@ -452,7 +452,21 @@ already have an entry above are linked by number.
             that would have meant rebuilding the trigger system; this
             delivers the same customer-facing outcome on the existing,
             already-firing Shopify event pipeline instead. Migration
-            not yet applied in prod — see pending SQL below.
+            115 applied in prod 2026-12-10.
+      - [x] **Scheduled-message send throttle** shipped 2026-12-10
+            (`fd74d70`, `lib/shopify/schedule.ts`): a 200ms gap between
+            dispatches in `processDueShopifyMessages`, so a high-volume
+            abandoned-cart sequence (or any Shopify event with many due
+            steps in one cron tick) doesn't fire Graph API calls fast
+            enough to hit Meta's per-second rate limit (error 130429) —
+            a different thing from the 24h messaging-limit quota
+            (already paced in `messaging-limit.ts`), which this doesn't
+            touch. Found live on Mom Purfumes: 487 of 1,663 failed sends
+            in 7 days were 130429s, all from a continuously-running
+            cart-recovery sequence. Journeys (`lib/journeys/process.ts`)
+            has the same unthrottled dispatch-loop shape and could hit
+            the same ceiling on a high-volume account — not fixed here,
+            same pattern to apply if it comes up.
       - [ ] Full Razorpay OAuth "Connect" (so a merchant links their
             account without ever pasting a key) needs Razorpay
             **Technology Partner** approval — partner-type-switch request
