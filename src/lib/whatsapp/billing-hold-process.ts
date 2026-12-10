@@ -23,6 +23,18 @@ const RECHECK_MINUTES = 15;
 const RELEASE_PER_RUN = 60;
 /** Tries for a held message that keeps hitting temporary Meta errors. */
 const MAX_ATTEMPTS = 5;
+/**
+ * Same fix as lib/shopify/schedule.ts — when a hold clears, up to
+ * RELEASE_PER_RUN messages for that account (often the exact account
+ * that was just having trouble) flush out at once; a gap between
+ * dispatches keeps that burst under Meta's per-second rate limit
+ * (error 130429) rather than the hold-release itself tripping it.
+ */
+const DISPATCH_GAP_MS = 200;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 interface HeldRow {
   id: string;
@@ -139,8 +151,11 @@ async function releaseWaiting(): Promise<number> {
   const blocked = new Set((onHold ?? []).map((c) => c.account_id as string));
 
   let sent = 0;
+  let dispatchedThisRun = 0;
   for (const row of rows as HeldRow[]) {
     if (blocked.has(row.account_id)) continue;
+    if (dispatchedThisRun > 0) await sleep(DISPATCH_GAP_MS);
+    dispatchedThisRun++;
     const result = await releaseOne(row);
     if (result === 'sent') sent++;
     // Back on hold: leave the rest of this account's messages waiting.

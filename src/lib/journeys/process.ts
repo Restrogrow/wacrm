@@ -53,6 +53,19 @@ import {
 const TIME_BUDGET_MS = 25_000
 const MAX_DUE_PER_RUN = 120
 const MAX_SCAN_CONTACTS = 20_000
+/**
+ * Smaller than lib/shopify/schedule.ts's 200ms — dueRows here span many
+ * different accounts/numbers per run (MAX_DUE_PER_RUN 120 inside a 25s
+ * budget), so a back-to-back burst usually lands on different Meta
+ * numbers that don't share a rate-limit bucket anyway. Still a real gap
+ * for the case that does share one (e.g. one account with many due
+ * journeys), without eating the whole time budget on delays alone.
+ */
+const DISPATCH_GAP_MS = 100
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
 const PAGE = 1000
 const CLAIM_STALE_MS = 5 * 60_000
 
@@ -570,6 +583,7 @@ export async function processJourneys(): Promise<number> {
   }
 
   let sent = 0
+  let dispatchedThisRun = 0
   for (const e of (dueRows ?? []) as EnrollmentRow[]) {
     if (Date.now() - started > TIME_BUDGET_MS) break
     const j = byId.get(e.journey_id)
@@ -594,6 +608,15 @@ export async function processJourneys(): Promise<number> {
         .select('id')
         .maybeSingle()
       if (!claim) continue
+
+      // Same fix as lib/shopify/schedule.ts: a run with many due
+      // enrollments firing Graph API calls back-to-back with no gap can
+      // hit Meta's per-second rate limit (error 130429) well before any
+      // of the daily/monthly caps above ever kick in. Counted per actual
+      // dispatch attempt, not per row looked at, so skipped/capped rows
+      // don't slow the run down for nothing.
+      if (dispatchedThisRun > 0) await sleep(DISPATCH_GAP_MS)
+      dispatchedThisRun++
 
       const ok = await runEnrollment(db, j, steps, e, ctx, now)
       if (ok) {

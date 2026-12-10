@@ -23,6 +23,12 @@ import { STALE_SENDING_MS, isWindowOpen } from './core'
 
 /** Leave headroom inside the cron route's time limit. */
 const TIME_BUDGET_MS = 40_000
+/** Same fix as lib/shopify/schedule.ts — a gap between dispatches so a run with many due rows doesn't burst past Meta's per-second rate limit (error 130429). */
+const DISPATCH_GAP_MS = 150
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
 const BATCH = 25
 
 interface DueRow {
@@ -72,6 +78,7 @@ export async function processScheduledMessages(): Promise<number> {
   if (error) throw new Error(error.message)
 
   let sent = 0
+  let dispatchedThisRun = 0
   for (const row of (due ?? []) as DueRow[]) {
     if (Date.now() - started > TIME_BUDGET_MS) break
 
@@ -120,6 +127,8 @@ export async function processScheduledMessages(): Promise<number> {
         continue
       }
 
+      if (dispatchedThisRun > 0) await sleep(DISPATCH_GAP_MS)
+      dispatchedThisRun++
       const result = await sendMessageToConversation(db, row.account_id, {
         conversationId: row.conversation_id,
         messageType: 'text',
