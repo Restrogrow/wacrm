@@ -273,6 +273,19 @@ html[data-theme="rose"] {
   html {
     @apply font-sans;
   }
+  /* Last line of defense: one oversized/unwrapped element anywhere on a
+     page should never cause the whole page to scroll sideways. Every
+     table/wide element is expected to carry its own overflow-x-auto
+     container; this only clips the rare miss instead of letting it leak
+     into a page-wide horizontal scrollbar on narrow screens.
+     `clip`, not `hidden` — `overflow-x: hidden` on html/body is known to
+     break `position: sticky` for descendants in some browsers; `clip`
+     achieves the same horizontal clipping without creating a scroll
+     container, so sticky headers/sidebars (used in several places)
+     keep working. */
+  html {
+    overflow-x: clip;
+  }
 }
 /* Sign-in showcase animations */
 @keyframes rg-float {
