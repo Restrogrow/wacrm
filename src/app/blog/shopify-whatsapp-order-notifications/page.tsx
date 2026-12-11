@@ -112,47 +112,49 @@ export default function ShopifyWhatsAppPost() {
         alt="Timeline of six WhatsApp messages: abandoned cart, order placed, COD confirmation, shipped, out for delivery, delivered"
         caption="The six WhatsApp moments in a Shopify order, and which template category each uses."
       />
-      <table>
-        <thead>
-          <tr>
-            <th>Message</th>
-            <th>Shopify event</th>
-            <th>Category</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Order confirmation</td>
-            <td>Order creation</td>
-            <td>Utility</td>
-          </tr>
-          <tr>
-            <td>COD confirmation (Confirm / Cancel buttons)</td>
-            <td>Order creation, cash on delivery</td>
-            <td>Utility</td>
-          </tr>
-          <tr>
-            <td>Shipped, with courier and tracking link</td>
-            <td>Fulfillment creation</td>
-            <td>Utility</td>
-          </tr>
-          <tr>
-            <td>Out for delivery</td>
-            <td>Fulfillment update (carrier status)</td>
-            <td>Utility</td>
-          </tr>
-          <tr>
-            <td>Delivered, with a review request</td>
-            <td>Fulfillment update (carrier status)</td>
-            <td>Utility</td>
-          </tr>
-          <tr>
-            <td>Abandoned cart reminder</td>
-            <td>Checkout creation / update, then idle</td>
-            <td>Marketing</td>
-          </tr>
-        </tbody>
-      </table>
+      <div className="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Message</th>
+              <th>Shopify event</th>
+              <th>Category</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Order confirmation</td>
+              <td>Order creation</td>
+              <td>Utility</td>
+            </tr>
+            <tr>
+              <td>COD confirmation (Confirm / Cancel buttons)</td>
+              <td>Order creation, cash on delivery</td>
+              <td>Utility</td>
+            </tr>
+            <tr>
+              <td>Shipped, with courier and tracking link</td>
+              <td>Fulfillment creation</td>
+              <td>Utility</td>
+            </tr>
+            <tr>
+              <td>Out for delivery</td>
+              <td>Fulfillment update (carrier status)</td>
+              <td>Utility</td>
+            </tr>
+            <tr>
+              <td>Delivered, with a review request</td>
+              <td>Fulfillment update (carrier status)</td>
+              <td>Utility</td>
+            </tr>
+            <tr>
+              <td>Abandoned cart reminder</td>
+              <td>Checkout creation / update, then idle</td>
+              <td>Marketing</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p>
         You don&apos;t need all six on day one. Start with the order confirmation and the shipped
         message. They answer the two questions customers ask most, then add the rest.
