@@ -593,3 +593,19 @@ Product
       (see #30).
 - [ ] **Retry for failed team alerts** (Slack / Discord / Telegram) and a
       retry log for failed broadcast sends.
+- [x] **Responsiveness audit** (2026-12-11): checked every major shared
+      layout piece for mobile-overflow bugs — Inbox's 3-pane chat
+      (already fixed once before, issue #165), Sidebar's mobile drawer,
+      Settings' sidebar+content grid, PageHero, RangePicker, the Dialog
+      base component, every `<table>` in the app, and the public
+      landing/pricing page's CSS grids. All already correctly
+      responsive except one real bug: a blog post table
+      (`shopify-whatsapp-order-notifications`) had no
+      `overflow-x-auto` wrapper — fixed. Also added a global
+      `overflow-x: clip` safety net on `<html>` (not `hidden`, which
+      breaks `position: sticky` in some browsers) so a future one-off
+      miss clips instead of causing page-wide horizontal scroll.
+      Couldn't visually test narrow viewports in this session's browser
+      tool — its window-resize doesn't actually change the page's
+      rendered viewport (confirmed via `window.innerWidth`) — so this
+      was a code-level audit, not a screenshot-verified one.
