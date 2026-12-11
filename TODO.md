@@ -475,6 +475,21 @@ already have an entry above are linked by number.
             too and deliberately left alone — its `CONCURRENCY = 10`
             chunking already has a documented rationale against Meta's
             throughput ceiling, unlike the other three.
+      - [ ] **Mom Purfumes: inbound webhook not firing** (found 2026-12-11,
+            separate bug from the rate-limit one above). Two real
+            customer-sent WhatsApp messages to +91 78275 38356 (WABA
+            2211725406420699) double-ticked (delivered to Meta) but
+            never reached our `/api/whatsapp/webhook` — verified it's
+            not our bug: app's webhook subscription is active with
+            `messages` field + correct callback URL, the WABA is
+            correctly subscribed to our app, and a manually
+            HMAC-signed synthetic payload sent straight to our own
+            endpoint processed end-to-end (contact + message created,
+            AI bot replied) in under 10 seconds. Meta Direct Support
+            ticket filed 2026-12-11 ("WhatsApp inbound webhook not
+            delivering") with both real-test time windows (05:13–05:18
+            and 05:24–05:30 UTC) — waiting on their reply. Nothing to
+            fix in our code unless Meta's answer says otherwise.
       - [ ] Full Razorpay OAuth "Connect" (so a merchant links their
             account without ever pasting a key) needs Razorpay
             **Technology Partner** approval — partner-type-switch request
