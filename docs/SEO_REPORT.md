@@ -85,3 +85,63 @@ the new ad-tracking post, but there's room for a separate "working Meta
 ad leads" angle focused on lead handling rather than attribution*;
 WhatsApp CRM for real estate; WhatsApp for coaching institutes;
 Abandoned cart recovery on WhatsApp; DPDP Act and WhatsApp marketing.
+
+## 12 Dec 2026 — code-level responsiveness audit + 3 more blog posts
+
+**Responsiveness/UI-UX pass (full project, code-level — not visual):**
+the session's browser `resize_window` tool was confirmed not to actually
+change the rendered viewport (`window.innerWidth` stayed at 1150px
+regardless of the requested size), so this pass was a grep/read audit of
+every shared layout component instead of visual device testing — flagged
+to the account owner as a real limitation, not silent confidence.
+Most of the app was already solid (Sidebar's mobile drawer, PageHero,
+RangePicker, the base Dialog, the Settings grid, and Inbox's 3-pane chat
+layout — which already carries a documented fix reference, issue #165,
+for exactly this bug class). Two real issues found and fixed:
+- `src/app/blog/shopify-whatsapp-order-notifications/page.tsx` — a plain
+  `<table>` with no scroll wrapper, overflowing on narrow screens. Wrapped
+  in `overflow-x-auto`.
+- `src/app/globals.css` — added a global `overflow-x: clip` on `html` as
+  a safety net against page-wide horizontal scroll (picked `clip` over
+  `hidden` because `hidden` on `html`/`body` is documented to break
+  `position: sticky` for descendants in some browsers).
+
+Mobile usability is one of Google's ranking signals, so this doubles as
+an SEO fix, not just a cosmetic one.
+
+**Content shipped:** 3 more blog posts from the backlog above (10 of 13
+hand-coded posts now have real content covering the original 12-topic
+list, minus "20 WhatsApp marketing templates" and "bulk WhatsApp
+messages without getting banned," which are still open):
+- `/blog/whatsapp-abandoned-cart-recovery` — describes the real,
+  already-shipped in-chat Razorpay cart-recovery feature (live stock
+  check, no Shopify-checkout redirect) built earlier this session.
+- `/blog/cod-order-confirmation-whatsapp-rto` — describes the real
+  Confirm/Cancel COD order-confirmation flow and the optional
+  balance-due Razorpay link for partial upfront payment.
+- `/blog/whatsapp-business-api-pricing-india` — a standalone pricing
+  reference (Meta's per-message charge vs. the BSP/CRM platform fee),
+  cross-linked with the existing `whatsapp-service-message-pricing-2026`
+  post rather than duplicating it.
+
+Same pipeline as every prior post: `BLOG_POSTS` entry in
+`src/lib/blog.ts`, `page.tsx` + `opengraph-image.tsx` per slug,
+`cover.svg` + built `.webp` via `node scripts/build-blog-images.mjs`.
+Verified clean: `tsc --noEmit`, `eslint` on the new files, full
+`vitest run` (1710 tests passed), and `npm run build` (all 3 new routes
+built as static `○` pages with no errors).
+
+**Not done in this pass — needs the account owner's own Google login:**
+- Request indexing for the 3 new posts in Search Console.
+- Resubmit `sitemap.xml` so it re-crawls with the new posts (they're
+  already in `sitemap.xml` automatically via `BLOG_POSTS` — no code
+  change needed, just a re-crawl request).
+
+**Still open from the original backlog:** How to send bulk WhatsApp
+messages in India without getting banned; 20 WhatsApp marketing
+templates that get approved; How to get the WhatsApp green tick in
+India (needs a distinct angle from the existing
+`whatsapp-business-api-verification-guide` post); Click-to-WhatsApp ads:
+working Meta ad leads (lead-handling angle, distinct from the existing
+attribution-focused post); WhatsApp CRM for real estate; WhatsApp for
+coaching institutes; DPDP Act and WhatsApp marketing.

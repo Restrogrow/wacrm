@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="t">
+  <title id="t">A COD order confirmed on WhatsApp with Confirm and Cancel buttons, stopping a return-to-origin before it ships</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#020617"/>
+      <stop offset="0.6" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#052e1e"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g opacity="0.08" stroke="#34d399" fill="none">
+    <circle cx="1040" cy="560" r="240"/><circle cx="1040" cy="560" r="340"/><circle cx="120" cy="60" r="160"/>
+  </g>
+  <g font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+    <g filter="url(#soft)">
+      <rect x="90" y="170" width="420" height="290" rx="22" fill="#064e3b"/>
+      <circle cx="150" cy="235" r="24" fill="#10b981"/>
+      <text x="150" y="243" font-size="19" text-anchor="middle" fill="#022c22" font-weight="700">📦</text>
+      <text x="190" y="230" font-size="21" fill="#ecfdf5" font-weight="600">Order #4821</text>
+      <text x="190" y="258" font-size="18" fill="#a7f3d0">COD · ₹1,299</text>
+      <rect x="130" y="300" width="150" height="56" rx="12" fill="#10b981"/>
+      <text x="205" y="334" font-size="20" text-anchor="middle" fill="#022c22" font-weight="700">Confirm</text>
+      <rect x="300" y="300" width="150" height="56" rx="12" fill="#1f2937"/>
+      <text x="375" y="334" font-size="20" text-anchor="middle" fill="#f8fafc" font-weight="700">Cancel</text>
+      <text x="130" y="400" font-size="17" fill="#6ee7b7">Tap before it ships —</text>
+      <text x="130" y="424" font-size="17" fill="#6ee7b7">not after it bounces back</text>
+    </g>
+    <path d="M540 310 L 650 310" stroke="#34d399" stroke-width="5" marker-end="url(#arrow3)"/>
+    <defs>
+      <marker id="arrow3" markerWidth="12" markerHeight="12" refX="8" refY="4" orient="auto">
+        <path d="M0,0 L8,4 L0,8 Z" fill="#34d399"/>
+      </marker>
+    </defs>
+    <g filter="url(#soft)">
+      <rect x="670" y="190" width="440" height="250" rx="20" fill="#047857"/>
+      <text x="890" y="285" font-size="34" text-anchor="middle" fill="#f8fafc" font-weight="700">RTO ↓</text>
+      <text x="890" y="330" font-size="21" text-anchor="middle" fill="#ecfdf5">Fewer refused</text>
+      <text x="890" y="358" font-size="21" text-anchor="middle" fill="#ecfdf5">deliveries</text>
+    </g>
+  </g>
+  <text id="rg-brand" x="1172" y="606" text-anchor="end" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="600" fill="#ffffff" fill-opacity="0.6">repeatgrow.com</text>
+</svg>

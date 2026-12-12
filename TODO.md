@@ -333,14 +333,19 @@ sitemap and requesting indexing in Search Console still needs the
 account owner's own Google login — not done here.
 
 ### Blog posts, one a week (answer first, a table, an FAQ, link to /demo)
-- [ ] **WhatsApp Business API pricing in India (2026):** per-message
-      costs, GST, worked examples. Check Meta's official rate card first
-      (marketing ~₹0.86 before GST since 2026-01-01); add "last updated".
+- [x] **WhatsApp Business API pricing in India (2026)** — shipped 12 Dec
+      2026, `/blog/whatsapp-business-api-pricing-india`. Deliberately
+      doesn't quote a specific rupee rate (same call as the existing
+      `whatsapp-service-message-pricing-2026` post) — points to Meta's
+      own rate card instead, since third-party figures disagree and go
+      stale. Does cover the 1 Oct 2026 change (service replies no longer
+      free) consistently with that sibling post.
 - [ ] **How to send bulk WhatsApp messages in India without getting banned.**
 - [ ] **How to get the WhatsApp green tick (blue tick) in India.**
 - [x] **WhatsApp Business app vs WhatsApp Business API** — shipped 1 Dec
       2026, `/blog/whatsapp-business-app-vs-api`.
-- [ ] **COD order confirmation on WhatsApp to cut RTO** (Shopify stores).
+- [x] **COD order confirmation on WhatsApp to cut RTO** (Shopify stores) —
+      shipped 12 Dec 2026, `/blog/cod-order-confirmation-whatsapp-rto`.
 - [ ] **20 WhatsApp marketing templates that get approved** (India examples).
 - [x] **WhatsApp chatbot for business without code** — shipped 1 Dec
       2026, `/blog/whatsapp-ai-chatbot-no-code` (covers the knowledge
@@ -352,7 +357,10 @@ account owner's own Google login — not done here.
       is still open if that angle is wanted.
 - [ ] **WhatsApp CRM for real estate: site-visit follow-ups.**
 - [ ] **WhatsApp for coaching institutes: admissions, fees, parent updates.**
-- [ ] **Abandoned cart recovery on WhatsApp for Indian stores.**
+- [x] **Abandoned cart recovery on WhatsApp for Indian stores** — shipped
+      12 Dec 2026, `/blog/whatsapp-abandoned-cart-recovery` (describes the
+      real in-chat Razorpay cart-recovery feature, built the same day
+      this session).
 - [ ] **DPDP Act and WhatsApp marketing: consent rules.**
 
 ### Bigger pieces

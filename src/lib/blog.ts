@@ -25,6 +25,63 @@ export interface BlogPost {
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: 'whatsapp-abandoned-cart-recovery',
+    title: 'Abandoned Cart Recovery on WhatsApp: From a Reminder Link to a Chat-Native Checkout',
+    seoTitle: 'WhatsApp Abandoned Cart Recovery (India)',
+    description:
+      'Most abandoned-cart WhatsApp messages just link back to Shopify checkout. Here is what changes when the customer can pay inside the chat itself.',
+    category: 'E-commerce',
+    datePublished: '2026-12-12',
+    readMinutes: 6,
+    cover: '/blog/whatsapp-abandoned-cart-recovery/cover.webp',
+    coverAlt: 'A WhatsApp abandoned-cart message with the cart items and a pay-in-chat button',
+    keywords: [
+      'whatsapp abandoned cart recovery',
+      'shopify abandoned cart whatsapp',
+      'whatsapp cart recovery india',
+      'whatsapp checkout payment link',
+      'recover abandoned checkout whatsapp',
+    ],
+  },
+  {
+    slug: 'cod-order-confirmation-whatsapp-rto',
+    title: 'COD Order Confirmation on WhatsApp: The Simplest Way to Cut RTO',
+    seoTitle: 'COD Confirmation on WhatsApp to Cut RTO | Repeat Grow',
+    description:
+      'A large share of RTO on cash-on-delivery orders is simply orders nobody confirmed. How a WhatsApp confirm/cancel message catches it before the courier does.',
+    category: 'E-commerce',
+    datePublished: '2026-12-12',
+    readMinutes: 6,
+    cover: '/blog/cod-order-confirmation-whatsapp-rto/cover.webp',
+    coverAlt: 'A WhatsApp message asking a customer to confirm or cancel a cash-on-delivery order',
+    keywords: [
+      'cod order confirmation whatsapp',
+      'reduce rto cash on delivery',
+      'whatsapp cod confirmation shopify',
+      'cod order verification whatsapp',
+      'rto reduction india ecommerce',
+    ],
+  },
+  {
+    slug: 'whatsapp-business-api-pricing-india',
+    title: 'WhatsApp Business API Pricing in India (2026): A Complete Guide',
+    seoTitle: 'WhatsApp Business API Pricing India 2026',
+    description:
+      'Every message category Meta bills for, what changed when service replies stopped being free on 1 October 2026, and what a real small business actually pays per month.',
+    category: 'WhatsApp API',
+    datePublished: '2026-12-12',
+    readMinutes: 7,
+    cover: '/blog/whatsapp-business-api-pricing-india/cover.webp',
+    coverAlt: 'A breakdown of WhatsApp Business API message categories and their per-message cost in India',
+    keywords: [
+      'whatsapp business api pricing india',
+      'whatsapp api cost india',
+      'whatsapp business api price 2026',
+      'whatsapp marketing message cost',
+      'whatsapp api pricing per message',
+    ],
+  },
+  {
     slug: 'click-to-whatsapp-ads-lead-tracking',
     title: 'Click-to-WhatsApp Ads: How to Prove Which Leads Actually Bought',
     seoTitle: 'Click-to-WhatsApp Ads: Track Leads to Sales | Repeat Grow',

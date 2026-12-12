@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="t">
+  <title id="t">WhatsApp Business API pricing in India broken into Meta's per-message conversation charge and the BSP platform fee</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#020617"/>
+      <stop offset="0.6" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#052e1e"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g opacity="0.08" stroke="#34d399" fill="none">
+    <circle cx="1040" cy="560" r="240"/><circle cx="1040" cy="560" r="340"/><circle cx="120" cy="60" r="160"/>
+  </g>
+  <g font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+    <text x="90" y="150" font-size="24" fill="#94a3b8">What you actually pay for WhatsApp</text>
+    <g filter="url(#soft)">
+      <rect x="90" y="190" width="460" height="280" rx="20" fill="#047857"/>
+      <text x="320" y="245" font-size="26" text-anchor="middle" fill="#f8fafc" font-weight="700">Meta</text>
+      <text x="320" y="285" font-size="19" text-anchor="middle" fill="#ecfdf5">Marketing · Utility</text>
+      <text x="320" y="312" font-size="19" text-anchor="middle" fill="#ecfdf5">Authentication</text>
+      <text x="320" y="355" font-size="40" text-anchor="middle" fill="#f8fafc" font-weight="700">per message</text>
+      <text x="320" y="410" font-size="18" text-anchor="middle" fill="#a7f3d0">Service replies: free</text>
+    </g>
+    <text x="590" y="345" font-size="40" text-anchor="middle" fill="#34d399" font-weight="700">+</text>
+    <g filter="url(#soft)">
+      <rect x="650" y="190" width="460" height="280" rx="20" fill="#064e3b"/>
+      <text x="880" y="245" font-size="26" text-anchor="middle" fill="#f8fafc" font-weight="700">Your BSP / CRM</text>
+      <text x="880" y="285" font-size="19" text-anchor="middle" fill="#ecfdf5">Inbox · automations</text>
+      <text x="880" y="312" font-size="19" text-anchor="middle" fill="#ecfdf5">AI chatbot · reporting</text>
+      <text x="880" y="365" font-size="34" text-anchor="middle" fill="#f8fafc" font-weight="700">platform fee</text>
+    </g>
+    <text x="90" y="550" font-size="26" fill="#94a3b8">Two separate bills — compare them separately</text>
+  </g>
+  <text id="rg-brand" x="1172" y="606" text-anchor="end" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="600" fill="#ffffff" fill-opacity="0.6">repeatgrow.com</text>
+</svg>
