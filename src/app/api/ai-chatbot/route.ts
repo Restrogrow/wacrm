@@ -127,6 +127,31 @@ export async function PUT(request: Request) {
       const { handoff_mode: _hm, handoff_contact_name: _hcn, handoff_contact_number: _hcnum, ...rest } = writableSettings
       ;({ data, error } = await upsert(rest))
     }
+    // Migration 117 not run yet: save without the order-status template
+    // fields rather than failing the whole form.
+    if (error && /order_status_(unfulfilled|shipped|tracking)_message/.test(error.message ?? '')) {
+      if (
+        settings.order_status_unfulfilled_message !== DEFAULT_CHATBOT_SETTINGS.order_status_unfulfilled_message ||
+        settings.order_status_shipped_message !== DEFAULT_CHATBOT_SETTINGS.order_status_shipped_message ||
+        settings.order_status_tracking_message !== DEFAULT_CHATBOT_SETTINGS.order_status_tracking_message
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'Order-status templates are not set up yet. Run supabase/migrations/117_chatbot_order_status_templates.sql in the Supabase SQL editor.',
+            code: 'missing_order_status_columns',
+          },
+          { status: 503 },
+        )
+      }
+      const {
+        order_status_unfulfilled_message: _osu,
+        order_status_shipped_message: _oss,
+        order_status_tracking_message: _ost,
+        ...rest2
+      } = writableSettings
+      ;({ data, error } = await upsert(rest2))
+    }
     if (isMissingTable(error)) return MISSING
     if (error) return NextResponse.json({ error: (console.error('[api] database error:', error.message), 'Something went wrong. Please try again.') }, { status: 500 })
     return NextResponse.json({ settings: normalizeChatbotSettings(data) })

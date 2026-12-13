@@ -14,7 +14,7 @@ import { downloadMedia, getMediaUrl } from "@/lib/whatsapp/meta-api";
 import { isValidE164 } from "@/lib/whatsapp/phone-utils";
 import { resolveConversationByPhone } from "@/lib/whatsapp/resolve-conversation";
 import { loadCatalogAwareness, searchProductsForChatbot } from "@/lib/catalog/chatbot-search";
-import { formatOrderStatusMessage, hasActiveShopifyStore, lookupShopifyOrderStatus } from "@/lib/shopify/order-status";
+import { hasActiveShopifyStore, lookupShopifyOrderStatus, renderOrderStatusReply } from "@/lib/shopify/order-status";
 import { sendProductCards } from "./product-cards";
 import type { ChatbotSettings } from "./chatbot";
 import {
@@ -358,7 +358,18 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         // A genuinely missing order isn't a system failure — this text
         // just asks the customer to double-check, no hand-off needed.
         if (result.reply) await send(result.reply);
-        await send(formatOrderStatusMessage(lookup.info, lookup.orderNameQueried));
+        await send(
+          renderOrderStatusReply(
+            lookup.info,
+            lookup.orderNameQueried,
+            {
+              unfulfilled: settings.order_status_unfulfilled_message,
+              shipped: settings.order_status_shipped_message,
+              tracking: settings.order_status_tracking_message,
+            },
+            settings.handoff_mode === "share_contact" ? settings.handoff_contact_number : null,
+          ),
+        );
         return;
       }
       // Couldn't check at all (no store / expired token / Shopify API

@@ -29,6 +29,7 @@ import {
   Send,
   Smile,
   Sparkles,
+  Truck,
   UserRound,
   Upload,
   X,
@@ -544,6 +545,46 @@ export function AiChatbotSettings() {
                     placeholder="+91XXXXXXXXXX"
                     maxLength={20}
                     disabled={readOnly || settings.handoff_mode === 'none'}
+                  />
+                </Field>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Order-status replies */}
+          <Card>
+            <CardContent className="space-y-4">
+              <SectionTitle
+                icon={Truck}
+                title="Order-status replies"
+                subtitle="When a customer gives an order number, the bot looks it up live on Shopify and sends one of these — filled in, never written by the AI. {{order_number}} works in all three; {{tracking_number}}, {{tracking_company}}, {{tracking_url}} in the tracking one only. Needs Shopify connected (Integrations → Shopify)."
+              />
+              <div className="grid gap-4">
+                <Field label="Not dispatched yet">
+                  <Textarea
+                    value={settings.order_status_unfulfilled_message}
+                    onChange={(e) => update({ order_status_unfulfilled_message: e.target.value })}
+                    maxLength={500}
+                    rows={2}
+                    disabled={readOnly}
+                  />
+                </Field>
+                <Field label="Shipped, tracking not uploaded yet">
+                  <Textarea
+                    value={settings.order_status_shipped_message}
+                    onChange={(e) => update({ order_status_shipped_message: e.target.value })}
+                    maxLength={500}
+                    rows={2}
+                    disabled={readOnly}
+                  />
+                </Field>
+                <Field label="Tracking available">
+                  <Textarea
+                    value={settings.order_status_tracking_message}
+                    onChange={(e) => update({ order_status_tracking_message: e.target.value })}
+                    maxLength={500}
+                    rows={3}
+                    disabled={readOnly}
                   />
                 </Field>
               </div>

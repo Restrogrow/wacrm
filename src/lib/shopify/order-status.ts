@@ -46,43 +46,69 @@ export interface OrderStatusInfo {
   tracking: OrderTracking | null;
 }
 
-/** Plain-English stage for the stage line of the reply — never the raw Shopify enum. */
-export function describeOrderStage(info: Pick<OrderStatusInfo, 'fulfillmentStatus' | 'cancelledAt'>): string {
-  if (info.cancelledAt) return 'Cancelled';
-  switch (info.fulfillmentStatus) {
-    case 'FULFILLED':
-      return 'Shipped';
-    case 'PARTIALLY_FULFILLED':
-    case 'IN_PROGRESS':
-      return 'Partially shipped';
-    case 'ON_HOLD':
-      return 'On hold';
-    case 'REQUEST_DECLINED':
-      return 'Fulfillment request declined';
-    default:
-      return 'Confirmed — preparing to ship';
+/**
+ * Which of the merchant's configurable reply templates applies.
+ * 'tracking_available' wins over the raw fulfillment enum — a tracking
+ * number is the concrete thing a customer actually wants, regardless of
+ * whether Shopify still calls the order PARTIALLY_FULFILLED.
+ */
+export type OrderStatusCase = 'not_found' | 'cancelled' | 'unfulfilled' | 'shipped_no_tracking' | 'tracking_available';
+
+export function classifyOrderStatus(info: OrderStatusInfo | null): OrderStatusCase {
+  if (!info) return 'not_found';
+  if (info.cancelledAt) return 'cancelled';
+  if (info.tracking?.number || info.tracking?.url) return 'tracking_available';
+  if (info.fulfillmentStatus === 'FULFILLED' || info.fulfillmentStatus === 'PARTIALLY_FULFILLED' || info.fulfillmentStatus === 'IN_PROGRESS') {
+    return 'shipped_no_tracking';
   }
+  return 'unfulfilled';
+}
+
+/** The merchant's own wording for each case (ai_chatbot_settings, migration 117) — see chatbot.ts. */
+export interface OrderStatusTemplates {
+  unfulfilled: string;
+  shipped: string;
+  tracking: string;
+}
+
+function fillTemplate(tpl: string, vars: Record<string, string>): string {
+  return tpl.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? '');
 }
 
 /**
- * The actual WhatsApp message. `info: null` means the order genuinely
- * wasn't found (a typo or a different store) — distinct from a lookup
- * failure, which the caller handles separately (hand-off, not this
- * text) because we can't tell a customer "not found" when we never
- * actually managed to check.
+ * The actual WhatsApp message, filled from the merchant's own templates
+ * — never the model's words, so wording stays on-brand but the facts
+ * stay real. `callToActionNumber`, when given, is appended to the
+ * unfulfilled/shipped cases only (mirrors the merchant's own dictated
+ * flow: once a tracking ID exists there's nothing left to call about).
  */
-export function formatOrderStatusMessage(info: OrderStatusInfo | null, orderNameQueried: string): string {
-  if (!info) {
-    return `I couldn't find an order with number ${orderNameQueried} — could you double-check the number?`;
+export function renderOrderStatusReply(
+  info: OrderStatusInfo | null,
+  orderNameQueried: string,
+  templates: OrderStatusTemplates,
+  callToActionNumber?: string | null,
+): string {
+  const kase = classifyOrderStatus(info);
+  const callToAction = callToActionNumber ? `\n\nNeed more help? Call us at ${callToActionNumber}.` : '';
+  switch (kase) {
+    case 'not_found':
+      return `I couldn't find an order with number ${orderNameQueried} — could you double-check the number?`;
+    case 'cancelled':
+      return `Order ${info!.orderName} was cancelled.`;
+    case 'unfulfilled':
+      return fillTemplate(templates.unfulfilled, { order_number: info!.orderName }) + callToAction;
+    case 'shipped_no_tracking':
+      return fillTemplate(templates.shipped, { order_number: info!.orderName }) + callToAction;
+    case 'tracking_available': {
+      const t = info!.tracking!;
+      return fillTemplate(templates.tracking, {
+        order_number: info!.orderName,
+        tracking_number: t.number ?? '',
+        tracking_company: t.company ?? '',
+        tracking_url: t.url ?? '',
+      });
+    }
   }
-  const lines = [`Order ${info.orderName}: *${describeOrderStage(info)}*`];
-  if (info.total && info.currency) lines.push(`Total: ${info.currency} ${info.total}`);
-  if (info.tracking?.number || info.tracking?.url) {
-    const label = [info.tracking.company, info.tracking.number].filter(Boolean).join(' ');
-    if (label) lines.push(`Tracking: ${label}`);
-    if (info.tracking.url) lines.push(info.tracking.url);
-  }
-  return lines.join('\n');
 }
 
 const ORDER_STATUS_QUERY = `
