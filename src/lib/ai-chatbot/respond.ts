@@ -372,9 +372,8 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         );
         return;
       }
-      // Couldn't check at all (no store / expired token / Shopify API
-      // error) — that's on us, not the customer, so hand off rather
-      // than guess.
+      // Couldn't check at all (a DB failure reading shopify_orders) —
+      // that's on us, not the customer, so hand off rather than guess.
       await send("Sorry, I couldn't check that order right now — let me get the team to help. 🙏");
       await dispatchHandoff({
         db,

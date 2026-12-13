@@ -1,16 +1,23 @@
 // ============================================================
 // AI chatbot order-status lookup. A customer gives an order number,
 // the chatbot's model extracts it (see chatbot.ts's "order_number"
-// field), and this does a live Shopify Admin API lookup — never a
-// guess — so the reply is always the real financial/fulfillment state,
-// not whatever the model thinks it remembers from the knowledge base.
+// field), and this reads the real fulfillment/cancellation/tracking
+// state straight out of `shopify_orders` — the same local table every
+// other Shopify-driven message (order confirmation, cart recovery,
+// COD confirm/cancel) already relies on, kept in sync by webhooks
+// (orders/create, orders/cancelled, fulfillments/create,
+// fulfillments/update — see lib/shopify/process.ts).
+//
+// Deliberately NOT a live Shopify Admin API call: that needs an OAuth
+// access token, which merchants on the lighter "webhook" connection
+// type (no token at all) never have. Reading the same local data every
+// other feature in this codebase trusts works for both connection
+// types and has no API latency, rate limit or auth failure mode.
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { getAccessToken, shopifyGraphql, type OAuthStoreRow } from './admin-api';
-
-/** True when the account has an active Shopify connection — gates the chatbot's order-status branch. */
+/** True when the account has a connected Shopify store — gates the chatbot's order-status branch. */
 export async function hasActiveShopifyStore(db: SupabaseClient, accountId: string): Promise<boolean> {
   const { data } = await db
     .from('shopify_stores')
@@ -21,7 +28,7 @@ export async function hasActiveShopifyStore(db: SupabaseClient, accountId: strin
   return !!data;
 }
 
-/** Digits only, "#"-prefixed — the format Shopify's order `name` field uses. Null for anything with no digits. */
+/** Digits only, "#"-prefixed — the format `shopify_orders.order_name` is stored in. Null for anything with no digits. */
 export function normalizeOrderNumberQuery(raw: string): string | null {
   const digits = raw.replace(/\D/g, '');
   return digits ? `#${digits}` : null;
@@ -35,22 +42,17 @@ export interface OrderTracking {
 
 export interface OrderStatusInfo {
   orderName: string;
-  createdAt: string;
-  /** Shopify's displayFinancialStatus, e.g. PAID, PENDING, PARTIALLY_REFUNDED. */
-  financialStatus: string | null;
-  /** Shopify's displayFulfillmentStatus, e.g. FULFILLED, UNFULFILLED, PARTIALLY_FULFILLED. */
-  fulfillmentStatus: string | null;
+  /** 'fulfilled' once any fulfillment webhook has landed for this order, else null. */
+  fulfillmentStatus: 'fulfilled' | null;
   cancelledAt: string | null;
-  total: string | null;
-  currency: string | null;
   tracking: OrderTracking | null;
 }
 
 /**
  * Which of the merchant's configurable reply templates applies.
- * 'tracking_available' wins over the raw fulfillment enum — a tracking
- * number is the concrete thing a customer actually wants, regardless of
- * whether Shopify still calls the order PARTIALLY_FULFILLED.
+ * 'tracking_available' wins over 'fulfilled' — a tracking number is the
+ * concrete thing a customer actually wants, regardless of exactly when
+ * Shopify (or our own webhook ordering) learned about it.
  */
 export type OrderStatusCase = 'not_found' | 'cancelled' | 'unfulfilled' | 'shipped_no_tracking' | 'tracking_available';
 
@@ -58,9 +60,7 @@ export function classifyOrderStatus(info: OrderStatusInfo | null): OrderStatusCa
   if (!info) return 'not_found';
   if (info.cancelledAt) return 'cancelled';
   if (info.tracking?.number || info.tracking?.url) return 'tracking_available';
-  if (info.fulfillmentStatus === 'FULFILLED' || info.fulfillmentStatus === 'PARTIALLY_FULFILLED' || info.fulfillmentStatus === 'IN_PROGRESS') {
-    return 'shipped_no_tracking';
-  }
+  if (info.fulfillmentStatus === 'fulfilled') return 'shipped_no_tracking';
   return 'unfulfilled';
 }
 
@@ -111,41 +111,6 @@ export function renderOrderStatusReply(
   }
 }
 
-const ORDER_STATUS_QUERY = `
-query OrderStatusLookup($q: String!) {
-  orders(first: 1, query: $q) {
-    edges {
-      node {
-        name
-        createdAt
-        cancelledAt
-        displayFinancialStatus
-        displayFulfillmentStatus
-        totalPriceSet { shopMoney { amount currencyCode } }
-        fulfillments(first: 5) {
-          trackingInfo { number url company }
-        }
-      }
-    }
-  }
-}`;
-
-interface OrderStatusQueryResult {
-  orders: {
-    edges: {
-      node: {
-        name: string;
-        createdAt: string;
-        cancelledAt: string | null;
-        displayFinancialStatus: string | null;
-        displayFulfillmentStatus: string | null;
-        totalPriceSet: { shopMoney: { amount: string; currencyCode: string } } | null;
-        fulfillments: { trackingInfo: OrderTracking[] }[];
-      };
-    }[];
-  };
-}
-
 export interface OrderStatusLookup {
   orderNameQueried: string;
   /** null = the order genuinely wasn't found (safe to tell the customer). */
@@ -153,10 +118,11 @@ export interface OrderStatusLookup {
 }
 
 /**
- * Looks up one order by number against the account's connected store.
- * Returns null when there's no active store, no usable token, or the
- * Shopify API call itself failed — all of which the caller should treat
- * as "couldn't check" (hand off), never as "order not found".
+ * Looks up one order by number against the account's own `shopify_orders`
+ * rows. Returns null only on a genuine DB failure — that's on us, not the
+ * customer, so the caller hands off rather than guessing. A row that just
+ * doesn't exist (typo, or a different store) is `{ info: null }`, which
+ * is safe to tell the customer directly.
  */
 export async function lookupShopifyOrderStatus(
   db: SupabaseClient,
@@ -166,44 +132,32 @@ export async function lookupShopifyOrderStatus(
   const orderNameQueried = normalizeOrderNumberQuery(rawOrderNumber);
   if (!orderNameQueried) return null;
 
-  const { data: store } = await db
-    .from('shopify_stores')
-    .select('id, shop_domain, access_token, refresh_token, access_token_expires_at')
+  const { data: row, error } = await db
+    .from('shopify_orders')
+    .select('order_name, fulfillment_status, cancelled_at, tracking_number, tracking_url, tracking_company')
     .eq('account_id', accountId)
-    .eq('status', 'active')
-    .maybeSingle<OAuthStoreRow & { shop_domain: string }>();
-  if (!store?.access_token) return null;
-
-  try {
-    const accessToken = await getAccessToken(store);
-    const data = await shopifyGraphql<OrderStatusQueryResult>(
-      store.shop_domain,
-      accessToken,
-      ORDER_STATUS_QUERY,
-      { q: `name:"${orderNameQueried}"` },
-    );
-    const node = data.orders.edges[0]?.node;
-    if (!node) return { orderNameQueried, info: null };
-
-    const tracking = node.fulfillments
-      .flatMap((f) => f.trackingInfo)
-      .find((t) => t.number || t.url) ?? null;
-
-    return {
-      orderNameQueried,
-      info: {
-        orderName: node.name,
-        createdAt: node.createdAt,
-        financialStatus: node.displayFinancialStatus,
-        fulfillmentStatus: node.displayFulfillmentStatus,
-        cancelledAt: node.cancelledAt,
-        total: node.totalPriceSet?.shopMoney.amount ?? null,
-        currency: node.totalPriceSet?.shopMoney.currencyCode ?? null,
-        tracking,
-      },
-    };
-  } catch (err) {
-    console.error('[shopify] order-status lookup failed:', err instanceof Error ? err.message : err);
+    .eq('order_name', orderNameQueried)
+    .maybeSingle();
+  if (error) {
+    console.error('[shopify] order-status lookup failed:', error.message);
     return null;
   }
+  if (!row) return { orderNameQueried, info: null };
+
+  const hasTracking = !!(row.tracking_number || row.tracking_url);
+  return {
+    orderNameQueried,
+    info: {
+      orderName: row.order_name as string,
+      fulfillmentStatus: row.fulfillment_status === 'fulfilled' ? 'fulfilled' : null,
+      cancelledAt: (row.cancelled_at as string | null) ?? null,
+      tracking: hasTracking
+        ? {
+            number: row.tracking_number as string | null,
+            url: row.tracking_url as string | null,
+            company: row.tracking_company as string | null,
+          }
+        : null,
+    },
+  };
 }

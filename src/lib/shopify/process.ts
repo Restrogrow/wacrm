@@ -397,6 +397,15 @@ async function upsertOrder(
     total_received: order.total_received ?? null,
     order_status_url: order.order_status_url ?? null,
     checkout_token: order.checkout_token ?? null,
+    // Both come straight off the order payload (orders/create AND
+    // orders/cancelled carry them — no extra webhook needed). The AI
+    // chatbot's order-status lookup (order-status.ts) reads these
+    // directly; fulfillment_status only ever reaches 'fulfilled' via
+    // onFulfillment below, since Shopify's order payload itself still
+    // reports it as null/unfulfilled right up until a fulfillment
+    // actually exists.
+    fulfillment_status: order.fulfillment_status ?? null,
+    cancelled_at: order.cancelled_at ?? null,
     updated_at: new Date().toISOString(),
   };
   const { error } = await db
@@ -597,13 +606,20 @@ async function onFulfillment(
         .maybeSingle()
     : { data: null };
 
-  if (order && (tracking.number || tracking.url)) {
+  if (order) {
+    // fulfillment_status flips to 'fulfilled' the moment ANY fulfillment
+    // webhook lands — tracking is often added a few minutes to hours
+    // later in a separate fulfillments/update event, and the AI
+    // chatbot's order-status lookup needs to tell "shipped, tracking
+    // not in yet" apart from "not shipped at all" even before tracking
+    // exists.
     await db
       .from('shopify_orders')
       .update({
-        tracking_number: tracking.number,
-        tracking_url: tracking.url,
-        tracking_company: tracking.company,
+        fulfillment_status: 'fulfilled',
+        ...(tracking.number || tracking.url
+          ? { tracking_number: tracking.number, tracking_url: tracking.url, tracking_company: tracking.company }
+          : {}),
         updated_at: new Date().toISOString(),
       })
       .eq('id', order.id);

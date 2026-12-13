@@ -23,33 +23,25 @@ describe('normalizeOrderNumberQuery', () => {
 
 const baseInfo: OrderStatusInfo = {
   orderName: '#41227',
-  createdAt: '2026-12-01T00:00:00Z',
-  financialStatus: 'PAID',
-  fulfillmentStatus: 'UNFULFILLED',
+  fulfillmentStatus: null,
   cancelledAt: null,
-  total: '1299.00',
-  currency: 'INR',
   tracking: null,
 };
 
 describe('classifyOrderStatus', () => {
   it('reads not_found and cancelled first', () => {
     expect(classifyOrderStatus(null)).toBe('not_found');
-    expect(classifyOrderStatus({ ...baseInfo, fulfillmentStatus: 'FULFILLED', cancelledAt: '2026-12-02T00:00:00Z' })).toBe('cancelled');
+    expect(classifyOrderStatus({ ...baseInfo, fulfillmentStatus: 'fulfilled', cancelledAt: '2026-12-02T00:00:00Z' })).toBe('cancelled');
   });
 
-  it('prefers tracking_available over the raw fulfillment enum', () => {
+  it('prefers tracking_available over a bare "fulfilled" status', () => {
     expect(
-      classifyOrderStatus({ ...baseInfo, fulfillmentStatus: 'PARTIALLY_FULFILLED', tracking: { number: 'SF1', url: null, company: null } }),
+      classifyOrderStatus({ ...baseInfo, fulfillmentStatus: null, tracking: { number: 'SF1', url: null, company: null } }),
     ).toBe('tracking_available');
   });
 
-  it('maps fulfillment statuses without tracking', () => {
-    expect(classifyOrderStatus({ ...baseInfo, fulfillmentStatus: 'FULFILLED' })).toBe('shipped_no_tracking');
-    expect(classifyOrderStatus({ ...baseInfo, fulfillmentStatus: 'PARTIALLY_FULFILLED' })).toBe('shipped_no_tracking');
-    expect(classifyOrderStatus({ ...baseInfo, fulfillmentStatus: 'IN_PROGRESS' })).toBe('shipped_no_tracking');
-    expect(classifyOrderStatus({ ...baseInfo, fulfillmentStatus: 'UNFULFILLED' })).toBe('unfulfilled');
-    expect(classifyOrderStatus({ ...baseInfo, fulfillmentStatus: 'ON_HOLD' })).toBe('unfulfilled');
+  it('maps fulfilled-without-tracking and unfulfilled', () => {
+    expect(classifyOrderStatus({ ...baseInfo, fulfillmentStatus: 'fulfilled' })).toBe('shipped_no_tracking');
     expect(classifyOrderStatus({ ...baseInfo, fulfillmentStatus: null })).toBe('unfulfilled');
   });
 });
@@ -85,13 +77,13 @@ describe('renderOrderStatusReply', () => {
   });
 
   it('fills the shipped template when fulfilled but no tracking yet', () => {
-    const msg = renderOrderStatusReply({ ...baseInfo, fulfillmentStatus: 'FULFILLED' }, '#41227', templates);
+    const msg = renderOrderStatusReply({ ...baseInfo, fulfillmentStatus: 'fulfilled' }, '#41227', templates);
     expect(msg).toBe('Your order #41227 has left our side and should reach you within 4-5 days.');
   });
 
   it('fills the tracking template, ignoring unfulfilled/shipped entirely', () => {
     const msg = renderOrderStatusReply(
-      { ...baseInfo, fulfillmentStatus: 'FULFILLED', tracking: { number: 'SF123', url: 'https://track.example/SF123', company: 'Shiprocket' } },
+      { ...baseInfo, fulfillmentStatus: 'fulfilled', tracking: { number: 'SF123', url: 'https://track.example/SF123', company: 'Shiprocket' } },
       '#41227',
       templates,
     );
@@ -103,7 +95,7 @@ describe('renderOrderStatusReply', () => {
       "Your order #41227 hasn't shipped yet. Need help? Call +919968364820.",
     );
     expect(
-      renderOrderStatusReply({ ...baseInfo, fulfillmentStatus: 'FULFILLED' }, '#41227', templatesWithCallout, '+919968364820'),
+      renderOrderStatusReply({ ...baseInfo, fulfillmentStatus: 'fulfilled' }, '#41227', templatesWithCallout, '+919968364820'),
     ).toBe('Your order #41227 is on its way. Need help? Call +919968364820.');
   });
 
