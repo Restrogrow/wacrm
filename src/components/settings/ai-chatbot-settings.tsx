@@ -39,6 +39,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
@@ -503,6 +504,46 @@ export function AiChatbotSettings() {
                     onChange={(e) => update({ handoff_message: e.target.value })}
                     maxLength={1000}
                     disabled={readOnly}
+                  />
+                </Field>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)_minmax(0,1fr)]">
+                <Field
+                  label="On hand-off, also"
+                  hint="What to do with the number below, if set."
+                >
+                  <Select
+                    value={settings.handoff_mode}
+                    onValueChange={(v) => v && update({ handoff_mode: v as ChatbotSettings['handoff_mode'] })}
+                    disabled={readOnly}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Just hand off (today&apos;s behaviour)</SelectItem>
+                      <SelectItem value="share_contact">Send the customer this contact</SelectItem>
+                      <SelectItem value="notify_team">Message this number instead — customer never sees it</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Contact name" hint="Shown on the contact card, or as who's being asked to help.">
+                  <Input
+                    value={settings.handoff_contact_name}
+                    onChange={(e) => update({ handoff_contact_name: e.target.value })}
+                    placeholder="e.g. Support Team"
+                    maxLength={80}
+                    disabled={readOnly || settings.handoff_mode === 'none'}
+                  />
+                </Field>
+                <Field label="Contact number" hint="WhatsApp number, with country code (e.g. +919876543210).">
+                  <Input
+                    value={settings.handoff_contact_number}
+                    onChange={(e) => update({ handoff_contact_number: e.target.value })}
+                    placeholder="+91XXXXXXXXXX"
+                    maxLength={20}
+                    disabled={readOnly || settings.handoff_mode === 'none'}
                   />
                 </Field>
               </div>

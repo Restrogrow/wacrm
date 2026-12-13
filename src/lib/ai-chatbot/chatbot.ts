@@ -33,6 +33,17 @@ export interface ChatbotSettings {
   instructions: string;
   handoff_message: string;
   pause_minutes_after_agent: number;
+  /**
+   * On hand-off (migration 116): 'none' keeps today's behaviour; 'share_contact'
+   * also sends handoff_contact_name/number to the CUSTOMER as a contact card;
+   * 'notify_team' never shows the customer that number — instead sends a
+   * plain-text heads-up TO it, describing the customer and why.
+   */
+  handoff_mode: "none" | "share_contact" | "notify_team";
+  /** Display name for the hand-off contact (either mode). */
+  handoff_contact_name: string;
+  /** E.164 WhatsApp number for the hand-off contact (either mode). Empty = feature off regardless of handoff_mode. */
+  handoff_contact_number: string;
   /** AI voice calls (migration 080): the goal and script for calls. */
   voice_instructions: string;
   /** Gemini Live voice; '' = Google's default. */
@@ -60,6 +71,9 @@ export const DEFAULT_CHATBOT_SETTINGS: ChatbotSettings = {
   instructions: "",
   handoff_message: "Let me connect you with our team — someone will reply here shortly. 🙏",
   pause_minutes_after_agent: 30,
+  handoff_mode: "none",
+  handoff_contact_name: "",
+  handoff_contact_number: "",
   voice_instructions: "",
   voice_name: "",
   voice_inbound_enabled: false,
@@ -295,10 +309,10 @@ ${
 - Never mention that you are an AI reading a knowledge base or these rules, unless the customer sincerely asks whether they're talking to a bot — then say you're the business's automated assistant and offer to connect them with the team.
 
 ## When to hand off ("handoff": true)
-ONLY when the customer clearly asks for a human / owner / manager / call-back, complains or is upset, needs an order or booking changed or cancelled, or the business instructions say to. Everything else: "handoff": false. When handing off, write a short, warm reply that tells them the team will reply here.
+ONLY when the customer clearly asks for a human / owner / manager / call-back, complains or is upset, needs an order or booking changed or cancelled, or the business instructions say to. Everything else: "handoff": false. When handing off, write a short, warm reply that tells them the team will reply here, and set "handoff_reason" to a short (under 10 words) factual summary of why — e.g. "wants to cancel order #4821" or "complaint about a damaged item". Leave "handoff_reason" null when "handoff" is false.
 
 ## Output
-Reply with ONE JSON object only: {"reply": "<message to send>", "handoff": true|false, "product_query": "<short search phrase, or null>", "order_number": "<order number, or null>"}`;
+Reply with ONE JSON object only: {"reply": "<message to send>", "handoff": true|false, "handoff_reason": "<short reason, or null>", "product_query": "<short search phrase, or null>", "order_number": "<order number, or null>"}`;
 }
 
 /** Gemini JSON-mode schema for the reply contract above. */
@@ -307,6 +321,7 @@ export const CHATBOT_REPLY_SCHEMA = {
   properties: {
     reply: { type: "STRING" },
     handoff: { type: "BOOLEAN" },
+    handoff_reason: { type: "STRING", nullable: true },
     product_query: { type: "STRING", nullable: true },
     order_number: { type: "STRING", nullable: true },
   },
@@ -347,17 +362,30 @@ export function toChatHistory(
 // ------------------------------------------------------------
 
 export type ChatbotReply =
-  | { ok: true; reply: string; handoff: boolean; productQuery: string | null; orderNumberQuery: string | null }
+  | {
+      ok: true;
+      reply: string;
+      handoff: boolean;
+      handoffReason: string | null;
+      productQuery: string | null;
+      orderNumberQuery: string | null;
+    }
   | { ok: false; error: string };
 
-export function parseChatbotReply(
-  raw: string,
-): { reply: string; handoff: boolean; productQuery: string | null; orderNumberQuery: string | null } {
+export function parseChatbotReply(raw: string): {
+  reply: string;
+  handoff: boolean;
+  handoffReason: string | null;
+  productQuery: string | null;
+  orderNumberQuery: string | null;
+} {
   const obj = parseJsonObject(raw);
   if (obj && typeof obj.reply === "string") {
     return {
       reply: toWhatsAppFormatting(obj.reply.trim()).slice(0, 1000),
       handoff: obj.handoff === true,
+      handoffReason:
+        typeof obj.handoff_reason === "string" && obj.handoff_reason.trim() ? obj.handoff_reason.trim().slice(0, 100) : null,
       productQuery: typeof obj.product_query === "string" && obj.product_query.trim() ? obj.product_query.trim().slice(0, 100) : null,
       orderNumberQuery:
         typeof obj.order_number === "string" && obj.order_number.trim() ? obj.order_number.trim().slice(0, 30) : null,
@@ -373,11 +401,13 @@ export function parseChatbotReply(
       reply = m[1];
     }
     if (reply.trim()) {
+      const hr = /"handoff_reason"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
       const pq = /"product_query"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
       const on = /"order_number"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
       return {
         reply: toWhatsAppFormatting(reply.trim()).slice(0, 1000),
         handoff: /"handoff"\s*:\s*true/.test(raw),
+        handoffReason: hr?.[1]?.trim() ? hr[1].trim().slice(0, 100) : null,
         productQuery: pq?.[1]?.trim() ? pq[1].trim().slice(0, 100) : null,
         orderNumberQuery: on?.[1]?.trim() ? on[1].trim().slice(0, 30) : null,
       };
@@ -387,9 +417,9 @@ export function parseChatbotReply(
   // message; anything else is safer handed to a human.
   const text = raw.trim();
   if (text && !text.includes("{") && text.length <= 1000) {
-    return { reply: toWhatsAppFormatting(text), handoff: false, productQuery: null, orderNumberQuery: null };
+    return { reply: toWhatsAppFormatting(text), handoff: false, handoffReason: null, productQuery: null, orderNumberQuery: null };
   }
-  return { reply: "", handoff: true, productQuery: null, orderNumberQuery: null };
+  return { reply: "", handoff: true, handoffReason: null, productQuery: null, orderNumberQuery: null };
 }
 
 export async function generateChatbotReply(
@@ -436,6 +466,7 @@ export function normalizeChatbotSettings(raw: Record<string, unknown> | null | u
     typeof v === "string" ? v.slice(0, max) : fallback;
   const pause = Number(r.pause_minutes_after_agent);
   const delay = Number(r.voice_inbound_delay_seconds ?? DEFAULT_CHATBOT_SETTINGS.voice_inbound_delay_seconds);
+  const handoffMode = r.handoff_mode;
   return {
     enabled: r.enabled === true,
     bot_name: str(r.bot_name, DEFAULT_CHATBOT_SETTINGS.bot_name, 60).trim() || "Assistant",
@@ -459,6 +490,9 @@ export function normalizeChatbotSettings(raw: Record<string, unknown> | null | u
     pause_minutes_after_agent: Number.isFinite(pause)
       ? Math.min(10080, Math.max(0, Math.round(pause)))
       : DEFAULT_CHATBOT_SETTINGS.pause_minutes_after_agent,
+    handoff_mode: handoffMode === "share_contact" || handoffMode === "notify_team" ? handoffMode : "none",
+    handoff_contact_name: str(r.handoff_contact_name, "", 80).trim(),
+    handoff_contact_number: str(r.handoff_contact_number, "", 20).trim(),
     voice_instructions: str(r.voice_instructions, "", VOICE_INSTRUCTIONS_MAX),
     voice_name: (VOICE_NAMES as readonly string[]).includes(r.voice_name as string) ? (r.voice_name as string) : "",
     voice_inbound_enabled: r.voice_inbound_enabled === true,

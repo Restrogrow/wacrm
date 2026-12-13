@@ -4,16 +4,19 @@
  */
 
 import { supabaseAdmin } from "@/lib/flows/admin-client";
-import { engineSendText } from "@/lib/flows/meta-send";
+import { engineSendContact, engineSendText } from "@/lib/flows/meta-send";
 import { consumeAiQuota } from "@/lib/ai/quota";
 import { spendKey } from "@/lib/credits/credits";
 import { markConversationRead } from "@/lib/whatsapp/read-receipts";
 import { audioMime, mediaIdFromUrl, MAX_VOICE_NOTE_BYTES } from "@/lib/ai/voice-note";
 import { decrypt } from "@/lib/whatsapp/encryption";
 import { downloadMedia, getMediaUrl } from "@/lib/whatsapp/meta-api";
+import { isValidE164 } from "@/lib/whatsapp/phone-utils";
+import { resolveConversationByPhone } from "@/lib/whatsapp/resolve-conversation";
 import { loadCatalogAwareness, searchProductsForChatbot } from "@/lib/catalog/chatbot-search";
 import { formatOrderStatusMessage, hasActiveShopifyStore, lookupShopifyOrderStatus } from "@/lib/shopify/order-status";
 import { sendProductCards } from "./product-cards";
+import type { ChatbotSettings } from "./chatbot";
 import {
   HISTORY_LIMIT,
   chatbotTimeZone,
@@ -92,6 +95,71 @@ async function latestCustomerMedia(
   } catch (err) {
     console.warn("[ai-chatbot] could not fetch customer media:", err instanceof Error ? err.message : err);
     return null;
+  }
+}
+
+/**
+ * Marks the conversation pending (as every hand-off has always done),
+ * then — only if a hand-off contact is configured — either hands the
+ * customer the team's contact card, or quietly notifies the team's own
+ * number instead, depending on `handoff_mode`. Never throws: a failed
+ * notification shouldn't break the customer-facing reply that already
+ * went out.
+ */
+async function dispatchHandoff(args: {
+  db: ReturnType<typeof supabaseAdmin>;
+  settings: ChatbotSettings;
+  accountId: string;
+  userId: string;
+  conversationId: string;
+  contactId: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  reason: string;
+}): Promise<void> {
+  const { db, settings, accountId, userId, conversationId, contactId, customerName, customerPhone, reason } = args;
+  await db
+    .from("conversations")
+    .update({ status: "pending", updated_at: new Date().toISOString() })
+    .eq("id", conversationId);
+
+  const number = settings.handoff_contact_number.trim();
+  if (settings.handoff_mode === "none" || !number || !isValidE164(number)) return;
+
+  try {
+    if (settings.handoff_mode === "share_contact") {
+      await engineSendContact({
+        accountId,
+        userId,
+        conversationId,
+        contactId,
+        name: settings.handoff_contact_name || "Our team",
+        phone: number,
+      });
+      return;
+    }
+    // 'notify_team': the customer never sees `number` — a plain-text
+    // heads-up goes TO it instead, best-effort. Same 24-hour window
+    // rule as any free-form WhatsApp text applies here: if that number
+    // hasn't messaged this business recently, Meta will reject it. That
+    // failure is only logged, never surfaced to the customer — this is
+    // the accepted trade-off of not using a pre-approved template.
+    const { conversationId: teamConversationId, contactId: teamContactId } = await resolveConversationByPhone(
+      db,
+      accountId,
+      number,
+      settings.handoff_contact_name || null,
+    );
+    const who = [customerName, customerPhone].filter(Boolean).join(" · ") || "A customer";
+    await engineSendText({
+      accountId,
+      userId,
+      conversationId: teamConversationId,
+      contactId: teamContactId,
+      text: `${who} needs you on WhatsApp.\nReason: ${reason}\nReply to them from the inbox.`,
+    });
+  } catch (err) {
+    console.error("[ai-chatbot] could not reach handoff contact:", err instanceof Error ? err.message : err);
   }
 }
 
@@ -217,7 +285,7 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         .eq("conversation_id", input.conversationId)
         .order("created_at", { ascending: false })
         .limit(HISTORY_LIMIT),
-      db.from("contacts").select("name").eq("id", input.contactId).maybeSingle(),
+      db.from("contacts").select("name, phone").eq("id", input.contactId).maybeSingle(),
       loadCatalogAwareness(db, input.accountId),
       hasActiveShopifyStore(db, input.accountId),
     ]);
@@ -269,10 +337,17 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         // Nothing matched — the AI's intro line assumed photos would
         // follow, so it reads oddly alone. A graceful hand-off instead.
         await send("Sorry, I couldn't find that in our catalog right now — let me get the team to help you. 🙏");
-        await db
-          .from("conversations")
-          .update({ status: "pending", updated_at: new Date().toISOString() })
-          .eq("id", input.conversationId);
+        await dispatchHandoff({
+          db,
+          settings,
+          accountId: input.accountId,
+          userId: input.userId,
+          conversationId: input.conversationId,
+          contactId: input.contactId,
+          customerName: (contact?.name as string | null | undefined) ?? null,
+          customerPhone: (contact?.phone as string | null | undefined) ?? null,
+          reason: `asked about "${result.productQuery}", nothing matched in the catalog`,
+        });
       }
       return;
     }
@@ -290,10 +365,17 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
       // error) — that's on us, not the customer, so hand off rather
       // than guess.
       await send("Sorry, I couldn't check that order right now — let me get the team to help. 🙏");
-      await db
-        .from("conversations")
-        .update({ status: "pending", updated_at: new Date().toISOString() })
-        .eq("id", input.conversationId);
+      await dispatchHandoff({
+        db,
+        settings,
+        accountId: input.accountId,
+        userId: input.userId,
+        conversationId: input.conversationId,
+        contactId: input.contactId,
+        customerName: (contact?.name as string | null | undefined) ?? null,
+        customerPhone: (contact?.phone as string | null | undefined) ?? null,
+        reason: `asked about order ${result.orderNumberQuery}, couldn't check it`,
+      });
       return;
     }
 
@@ -301,10 +383,17 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     if (result.handoff) {
       // Only add the handoff line when the reply didn't already say so.
       if (!result.reply) await send(settings.handoff_message);
-      await db
-        .from("conversations")
-        .update({ status: "pending", updated_at: new Date().toISOString() })
-        .eq("id", input.conversationId);
+      await dispatchHandoff({
+        db,
+        settings,
+        accountId: input.accountId,
+        userId: input.userId,
+        conversationId: input.conversationId,
+        contactId: input.contactId,
+        customerName: (contact?.name as string | null | undefined) ?? null,
+        customerPhone: (contact?.phone as string | null | undefined) ?? null,
+        reason: result.handoffReason || "needs help from the team",
+      });
     }
   } catch (err) {
     console.error("[ai-chatbot] reply failed:", err);

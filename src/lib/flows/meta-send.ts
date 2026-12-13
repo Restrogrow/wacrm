@@ -1,4 +1,5 @@
 import {
+  sendContactMessage,
   sendInteractiveButtons,
   sendInteractiveCtaUrl,
   sendInteractiveList,
@@ -151,6 +152,123 @@ export async function engineSendText(
     .from('conversations')
     .update({
       last_message_text: args.text,
+      last_message_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', args.conversationId)
+
+  return { whatsapp_message_id: waMessageId }
+}
+
+interface SendContactEngineArgs {
+  accountId: string
+  userId: string
+  conversationId: string
+  contactId: string
+  /** Display name on the contact card. */
+  name: string
+  /** E.164, e.g. "+919876543210". */
+  phone: string
+}
+
+/**
+ * Send a native WhatsApp contact card. Used by the AI chatbot's
+ * hand-off flow (handoff_mode: 'share_contact') to hand the customer
+ * the team's number directly. Persisted as content_type: 'text' (no
+ * dedicated DB type) with a plain-text summary — Meta still renders a
+ * real tappable contact card on the customer's phone either way.
+ */
+export async function engineSendContact(
+  args: SendContactEngineArgs,
+): Promise<{ whatsapp_message_id: string }> {
+  const db = supabaseAdmin()
+
+  const { data: contact, error: contactErr } = await db
+    .from('contacts')
+    .select('*')
+    .eq('id', args.contactId)
+    .eq('account_id', args.accountId)
+    .maybeSingle()
+  if (contactErr || !contact) {
+    throw new Error('contact not found for this account')
+  }
+
+  const target = resolveSendTarget(contact)
+  if (!target.ok) {
+    throw new Error(
+      target.reason === 'missing'
+        ? 'contact has no phone number or WhatsApp user ID'
+        : `contact phone invalid: ${contact.phone}`
+    )
+  }
+  const sanitized = target.to
+
+  if (!(await accountCanSend(args.accountId))) {
+    throw new Error(PLAN_EXPIRED_MESSAGE)
+  }
+
+  const { data: config, error: configErr } = await db
+    .from('whatsapp_config')
+    .select('*')
+    .eq('account_id', args.accountId)
+    .single()
+  if (configErr || !config) {
+    throw new Error('WhatsApp not configured for this account')
+  }
+  await assertChatOnNumber(db, args.conversationId, config.phone_number_id)
+
+  const accessToken = decrypt(config.access_token)
+
+  const attempt = async (phone: string): Promise<string> => {
+    const r = await sendContactMessage({
+      phoneNumberId: config.phone_number_id,
+      accessToken,
+      to: phone,
+      name: args.name,
+      phone: args.phone,
+    })
+    return r.messageId
+  }
+
+  const variants = target.variants
+  let workingPhone = sanitized
+  let waMessageId = ''
+  let lastError: unknown = null
+  for (const v of variants) {
+    try {
+      waMessageId = await attempt(v)
+      workingPhone = v
+      lastError = null
+      break
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!isRecipientNotAllowedError(msg)) throw err
+      lastError = err
+    }
+  }
+  if (lastError) throw lastError
+
+  if (workingPhone !== sanitized) {
+    await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
+  }
+
+  const preview = `📇 ${args.name}\n📞 ${args.phone}`
+  const { error: msgErr } = await db.from('messages').insert({
+    conversation_id: args.conversationId,
+    sender_type: 'bot',
+    content_type: 'text',
+    content_text: preview,
+    message_id: waMessageId,
+    status: 'sent',
+  })
+  if (msgErr) {
+    throw new Error(`sent to Meta but DB insert failed: ${msgErr.message}`)
+  }
+
+  await db
+    .from('conversations')
+    .update({
+      last_message_text: preview,
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })

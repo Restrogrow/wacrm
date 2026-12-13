@@ -111,6 +111,22 @@ export async function PUT(request: Request) {
       } = writableSettings
       ;({ data, error } = await upsert(chatbotOnly))
     }
+    // Migration 116 not run yet: save without the hand-off-contact
+    // fields rather than failing the whole form.
+    if (error && /handoff_(mode|contact)/.test(error.message ?? '')) {
+      if (settings.handoff_mode !== 'none' || settings.handoff_contact_name || settings.handoff_contact_number) {
+        return NextResponse.json(
+          {
+            error:
+              'Hand-off contact is not set up yet. Run supabase/migrations/116_chatbot_handoff_contact.sql in the Supabase SQL editor.',
+            code: 'missing_handoff_columns',
+          },
+          { status: 503 },
+        )
+      }
+      const { handoff_mode: _hm, handoff_contact_name: _hcn, handoff_contact_number: _hcnum, ...rest } = writableSettings
+      ;({ data, error } = await upsert(rest))
+    }
     if (isMissingTable(error)) return MISSING
     if (error) return NextResponse.json({ error: (console.error('[api] database error:', error.message), 'Something went wrong. Please try again.') }, { status: 500 })
     return NextResponse.json({ settings: normalizeChatbotSettings(data) })

@@ -70,12 +70,14 @@ describe("parseChatbotReply", () => {
     expect(parseChatbotReply('{"reply":"We open at 11 🙏","handoff":false}')).toEqual({
       reply: "We open at 11 🙏",
       handoff: false,
+      handoffReason: null,
       productQuery: null,
       orderNumberQuery: null,
     });
     expect(parseChatbotReply('```json\n{"reply":"","handoff":true}\n```')).toEqual({
       reply: "",
       handoff: true,
+      handoffReason: null,
       productQuery: null,
       orderNumberQuery: null,
     });
@@ -85,6 +87,7 @@ describe("parseChatbotReply", () => {
     expect(parseChatbotReply('{"reply":"Here are some options:","handoff":false,"product_query":"Oversized T-Shirt"}')).toEqual({
       reply: "Here are some options:",
       handoff: false,
+      handoffReason: null,
       productQuery: "Oversized T-Shirt",
       orderNumberQuery: null,
     });
@@ -96,8 +99,21 @@ describe("parseChatbotReply", () => {
     ).toEqual({
       reply: "Checking that for you...",
       handoff: false,
+      handoffReason: null,
       productQuery: null,
       orderNumberQuery: "#41227",
+    });
+  });
+
+  it("reads handoff_reason when the model hands off", () => {
+    expect(
+      parseChatbotReply('{"reply":"Connecting you with our team.","handoff":true,"handoff_reason":"wants to cancel order #4821"}'),
+    ).toEqual({
+      reply: "Connecting you with our team.",
+      handoff: true,
+      handoffReason: "wants to cancel order #4821",
+      productQuery: null,
+      orderNumberQuery: null,
     });
   });
 
@@ -105,10 +121,17 @@ describe("parseChatbotReply", () => {
     expect(parseChatbotReply("We open at 11.")).toEqual({
       reply: "We open at 11.",
       handoff: false,
+      handoffReason: null,
       productQuery: null,
       orderNumberQuery: null,
     });
-    expect(parseChatbotReply('{"oops": 1')).toEqual({ reply: "", handoff: true, productQuery: null, orderNumberQuery: null });
+    expect(parseChatbotReply('{"oops": 1')).toEqual({
+      reply: "",
+      handoff: true,
+      handoffReason: null,
+      productQuery: null,
+      orderNumberQuery: null,
+    });
   });
 });
 

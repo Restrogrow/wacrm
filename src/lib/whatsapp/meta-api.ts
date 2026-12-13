@@ -523,6 +523,54 @@ export async function sendTextMessage(
   return { messageId: data.messages[0].id }
 }
 
+export interface SendContactMessageArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  /** Display name on the contact card. */
+  name: string
+  /** E.164, e.g. "+919876543210". */
+  phone: string
+}
+
+/**
+ * Send a native WhatsApp contact card (type: 'contacts') — a single
+ * contact, tappable to call/save on the recipient's phone. Used by the
+ * AI chatbot's hand-off flow to hand a customer the team's number
+ * directly, rather than just typing it as text.
+ */
+export async function sendContactMessage(
+  args: SendContactMessageArgs
+): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, name, phone } = args
+  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const body = {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    ...metaRecipient(to),
+    type: 'contacts',
+    contacts: [
+      {
+        name: { formatted_name: name, first_name: name },
+        phones: [{ phone, type: 'WORK', wa_id: phone.replace(/\D/g, '') }],
+      },
+    ],
+  }
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
 export type MediaKind = 'image' | 'video' | 'document' | 'audio'
 
 export interface SendMediaMessageArgs {
