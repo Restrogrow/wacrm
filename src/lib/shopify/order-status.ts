@@ -77,28 +77,28 @@ function fillTemplate(tpl: string, vars: Record<string, string>): string {
 
 /**
  * The actual WhatsApp message, filled from the merchant's own templates
- * — never the model's words, so wording stays on-brand but the facts
- * stay real. `callToActionNumber`, when given, is appended to the
- * unfulfilled/shipped cases only (mirrors the merchant's own dictated
- * flow: once a tracking ID exists there's nothing left to call about).
+ * — never the model's words, so wording (and language) stays on-brand
+ * while the facts stay real. `contactNumber`, when given, fills
+ * "{{contact_number}}" wherever the merchant's own unfulfilled/shipped
+ * wording uses it — empty string if not given, so an unused
+ * placeholder never leaks into the message.
  */
 export function renderOrderStatusReply(
   info: OrderStatusInfo | null,
   orderNameQueried: string,
   templates: OrderStatusTemplates,
-  callToActionNumber?: string | null,
+  contactNumber?: string | null,
 ): string {
   const kase = classifyOrderStatus(info);
-  const callToAction = callToActionNumber ? `\n\nNeed more help? Call us at ${callToActionNumber}.` : '';
   switch (kase) {
     case 'not_found':
       return `I couldn't find an order with number ${orderNameQueried} — could you double-check the number?`;
     case 'cancelled':
       return `Order ${info!.orderName} was cancelled.`;
     case 'unfulfilled':
-      return fillTemplate(templates.unfulfilled, { order_number: info!.orderName }) + callToAction;
+      return fillTemplate(templates.unfulfilled, { order_number: info!.orderName, contact_number: contactNumber ?? '' });
     case 'shipped_no_tracking':
-      return fillTemplate(templates.shipped, { order_number: info!.orderName }) + callToAction;
+      return fillTemplate(templates.shipped, { order_number: info!.orderName, contact_number: contactNumber ?? '' });
     case 'tracking_available': {
       const t = info!.tracking!;
       return fillTemplate(templates.tracking, {

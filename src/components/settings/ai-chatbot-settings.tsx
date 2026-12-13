@@ -557,7 +557,9 @@ export function AiChatbotSettings() {
               <SectionTitle
                 icon={Truck}
                 title="Order-status replies"
-                subtitle="When a customer gives an order number, the bot looks it up live on Shopify and sends one of these — filled in, never written by the AI. {{order_number}} works in all three; {{tracking_number}}, {{tracking_company}}, {{tracking_url}} in the tracking one only. Needs Shopify connected (Integrations → Shopify)."
+                subtitle={
+                  'When a customer gives an order number, the bot looks it up live on Shopify and sends one of these — filled in, never written by the AI. {{order_number}} works in all three; {{contact_number}} (your hand-off number above, only sent when set to "Send the customer this contact") in the first two; {{tracking_number}}, {{tracking_company}}, {{tracking_url}} in the tracking one only. Needs Shopify connected (Integrations → Shopify).'
+                }
               />
               <div className="grid gap-4">
                 <Field label="Not dispatched yet">

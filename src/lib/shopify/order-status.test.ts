@@ -60,6 +60,12 @@ const templates: OrderStatusTemplates = {
   tracking: 'Order {{order_number}} tracking: {{tracking_number}} ({{tracking_company}}) {{tracking_url}}',
 };
 
+const templatesWithCallout: OrderStatusTemplates = {
+  unfulfilled: "Your order {{order_number}} hasn't shipped yet. Need help? Call {{contact_number}}.",
+  shipped: 'Your order {{order_number}} is on its way. Need help? Call {{contact_number}}.',
+  tracking: templates.tracking,
+};
+
 describe('renderOrderStatusReply', () => {
   it('asks the customer to double-check when the order was not found', () => {
     expect(renderOrderStatusReply(null, '#99999', templates)).toBe(
@@ -92,21 +98,18 @@ describe('renderOrderStatusReply', () => {
     expect(msg).toBe('Order #41227 tracking: SF123 (Shiprocket) https://track.example/SF123');
   });
 
-  it('appends the call-to-action to unfulfilled/shipped but never to tracking or not-found', () => {
-    expect(renderOrderStatusReply(baseInfo, '#41227', templates, '+919968364820')).toContain(
-      'Need more help? Call us at +919968364820.',
+  it('fills {{contact_number}} in unfulfilled/shipped templates when given', () => {
+    expect(renderOrderStatusReply(baseInfo, '#41227', templatesWithCallout, '+919968364820')).toBe(
+      "Your order #41227 hasn't shipped yet. Need help? Call +919968364820.",
     );
     expect(
-      renderOrderStatusReply({ ...baseInfo, fulfillmentStatus: 'FULFILLED' }, '#41227', templates, '+919968364820'),
-    ).toContain('Need more help? Call us at +919968364820.');
-    expect(
-      renderOrderStatusReply(
-        { ...baseInfo, fulfillmentStatus: 'FULFILLED', tracking: { number: 'SF123', url: null, company: null } },
-        '#41227',
-        templates,
-        '+919968364820',
-      ),
-    ).not.toContain('Call us');
-    expect(renderOrderStatusReply(null, '#99999', templates, '+919968364820')).not.toContain('Call us');
+      renderOrderStatusReply({ ...baseInfo, fulfillmentStatus: 'FULFILLED' }, '#41227', templatesWithCallout, '+919968364820'),
+    ).toBe('Your order #41227 is on its way. Need help? Call +919968364820.');
+  });
+
+  it('leaves {{contact_number}} blank when no number is given', () => {
+    expect(renderOrderStatusReply(baseInfo, '#41227', templatesWithCallout)).toBe(
+      "Your order #41227 hasn't shipped yet. Need help? Call .",
+    );
   });
 });
