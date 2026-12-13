@@ -34,11 +34,13 @@ describe("reply parsing", () => {
       reply: "We are open till 11pm 🙂",
       handoff: false,
       productQuery: null,
+      orderNumberQuery: null,
     });
     expect(parseChatbotReply('{"reply":"Connecting you","handoff":true')).toEqual({
       reply: "Connecting you",
       handoff: true,
       productQuery: null,
+      orderNumberQuery: null,
     });
   });
 });
@@ -118,7 +120,7 @@ describe("generateChatbotReply", () => {
       chat,
       context: { customerName: "Priya" },
     });
-    expect(res).toEqual({ ok: true, reply: "Yes, we are open till 11pm!", handoff: false, productQuery: null });
+    expect(res).toEqual({ ok: true, reply: "Yes, we are open till 11pm!", handoff: false, productQuery: null, orderNumberQuery: null });
     const call = chat.mock.calls[0][0];
     expect(call.responseSchema).toBe(CHATBOT_REPLY_SCHEMA);
     expect(call.retries).toBe(1);

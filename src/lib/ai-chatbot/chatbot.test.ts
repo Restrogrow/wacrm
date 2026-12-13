@@ -71,8 +71,14 @@ describe("parseChatbotReply", () => {
       reply: "We open at 11 🙏",
       handoff: false,
       productQuery: null,
+      orderNumberQuery: null,
     });
-    expect(parseChatbotReply('```json\n{"reply":"","handoff":true}\n```')).toEqual({ reply: "", handoff: true, productQuery: null });
+    expect(parseChatbotReply('```json\n{"reply":"","handoff":true}\n```')).toEqual({
+      reply: "",
+      handoff: true,
+      productQuery: null,
+      orderNumberQuery: null,
+    });
   });
 
   it("reads product_query when the model sets it", () => {
@@ -80,12 +86,29 @@ describe("parseChatbotReply", () => {
       reply: "Here are some options:",
       handoff: false,
       productQuery: "Oversized T-Shirt",
+      orderNumberQuery: null,
+    });
+  });
+
+  it("reads order_number when the model sets it", () => {
+    expect(
+      parseChatbotReply('{"reply":"Checking that for you...","handoff":false,"order_number":"#41227"}'),
+    ).toEqual({
+      reply: "Checking that for you...",
+      handoff: false,
+      productQuery: null,
+      orderNumberQuery: "#41227",
     });
   });
 
   it("falls back to prose, and hands off on junk", () => {
-    expect(parseChatbotReply("We open at 11.")).toEqual({ reply: "We open at 11.", handoff: false, productQuery: null });
-    expect(parseChatbotReply('{"oops": 1')).toEqual({ reply: "", handoff: true, productQuery: null });
+    expect(parseChatbotReply("We open at 11.")).toEqual({
+      reply: "We open at 11.",
+      handoff: false,
+      productQuery: null,
+      orderNumberQuery: null,
+    });
+    expect(parseChatbotReply('{"oops": 1')).toEqual({ reply: "", handoff: true, productQuery: null, orderNumberQuery: null });
   });
 });
 

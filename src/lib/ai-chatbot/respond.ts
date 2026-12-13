@@ -12,6 +12,7 @@ import { audioMime, mediaIdFromUrl, MAX_VOICE_NOTE_BYTES } from "@/lib/ai/voice-
 import { decrypt } from "@/lib/whatsapp/encryption";
 import { downloadMedia, getMediaUrl } from "@/lib/whatsapp/meta-api";
 import { loadCatalogAwareness, searchProductsForChatbot } from "@/lib/catalog/chatbot-search";
+import { formatOrderStatusMessage, hasActiveShopifyStore, lookupShopifyOrderStatus } from "@/lib/shopify/order-status";
 import { sendProductCards } from "./product-cards";
 import {
   HISTORY_LIMIT,
@@ -209,7 +210,7 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     // customer is, and what the product catalog (if any) knows about —
     // real collections/categories the model can map "tees" or
     // "Theyyam" onto.
-    const [{ data: recent }, { data: contact }, catalog] = await Promise.all([
+    const [{ data: recent }, { data: contact }, catalog, shopifyConnected] = await Promise.all([
       db
         .from("messages")
         .select("sender_type, content_text, content_type, media_url, created_at")
@@ -218,6 +219,7 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         .limit(HISTORY_LIMIT),
       db.from("contacts").select("name").eq("id", input.contactId).maybeSingle(),
       loadCatalogAwareness(db, input.accountId),
+      hasActiveShopifyStore(db, input.accountId),
     ]);
     const history = toChatHistory([...(recent ?? [])].reverse());
 
@@ -234,6 +236,7 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         timeZone: chatbotTimeZone(),
         attachedMedia: media?.kind ?? null,
         catalog,
+        shopifyConnected,
       },
     });
     if (!result.ok) {
@@ -271,6 +274,26 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
           .update({ status: "pending", updated_at: new Date().toISOString() })
           .eq("id", input.conversationId);
       }
+      return;
+    }
+
+    if (result.orderNumberQuery) {
+      const lookup = await lookupShopifyOrderStatus(db, input.accountId, result.orderNumberQuery);
+      if (lookup) {
+        // A genuinely missing order isn't a system failure — this text
+        // just asks the customer to double-check, no hand-off needed.
+        if (result.reply) await send(result.reply);
+        await send(formatOrderStatusMessage(lookup.info, lookup.orderNameQueried));
+        return;
+      }
+      // Couldn't check at all (no store / expired token / Shopify API
+      // error) — that's on us, not the customer, so hand off rather
+      // than guess.
+      await send("Sorry, I couldn't check that order right now — let me get the team to help. 🙏");
+      await db
+        .from("conversations")
+        .update({ status: "pending", updated_at: new Date().toISOString() })
+        .eq("id", input.conversationId);
       return;
     }
 

@@ -209,6 +209,8 @@ export interface ChatbotContext {
   attachedMedia?: "photo" | "voice message" | null;
   /** null = no product catalog connected for this account. */
   catalog?: ChatbotCatalogAwareness | null;
+  /** Shopify connected with a usable order-status lookup — gates "order_number" below. */
+  shopifyConnected?: boolean;
 }
 
 export const DEFAULT_TIME_ZONE = "Asia/Kolkata";
@@ -264,6 +266,13 @@ ${
       : `This business has no product catalog connected. Never set "product_query" — answer any product questions from the knowledge base only, same as any other fact.`
   }
 
+## Order status
+${
+    ctx.shopifyConnected
+      ? `This business's Shopify orders are connected to a live lookup. If the customer asks about the status of a specific order and gives (or has already given, earlier in the chat) an order number, set "order_number" to just the number (digits are enough, e.g. "41227" or "#41227"). The real payment/fulfillment status and tracking info will be looked up live and sent separately — do NOT state or guess an order's status, payment, or tracking yourself; just set "order_number" and keep "reply" to a short acknowledgement or null. If they're asking about order status but haven't given a number, ask for it in "reply" and leave "order_number" null.`
+      : `This business has no Shopify order lookup connected. Never set "order_number" — for order status questions, share a tracking link from the knowledge base if there is one, or hand off.`
+  }
+
 ## How to talk
 - Answer the customer's LATEST message; use earlier messages only for context. Don't repeat what you already said, and don't greet again in an ongoing chat.
 - Chat naturally like a friendly shop assistant. Greetings, small talk, "huh?", "ok", "thanks" — just reply normally (say hi, ask how you can help, clarify). These never need the team.
@@ -272,7 +281,7 @@ ${
 - Business facts (prices, dishes, timings, address, offers, policies, phone numbers, links) may come ONLY from the knowledge base. "(not provided)" means unknown — never guess it.
 - Never confirm that a dish, item or service exists unless it is written in the knowledge base. If asked about something not listed (e.g. "do you have paneer tikka?"), say you're not sure it's available and share the menu link if there is one.
 - If a specific fact is missing, say honestly you don't have that detail right now and point them to the website or link from the knowledge base if there is one. Do NOT hand off just because something is missing.
-- You cannot take actions: never say you placed, booked, cancelled, refunded or changed anything. For orders or bookings, share the link from the knowledge base; if there is none, hand off so the team can help.
+- You cannot take actions: never say you placed, booked, cancelled, refunded or changed anything. Checking an existing order's status via "order_number" (see above) is fine — that's a live lookup, not an action. For bookings, or an order change/cancellation, share the link from the knowledge base; if there is none, hand off so the team can help.
 - Links written in the knowledge base are real — share them freely; never make up a link.
 ${
     ctx.attachedMedia === "voice message"
@@ -289,7 +298,7 @@ ${
 ONLY when the customer clearly asks for a human / owner / manager / call-back, complains or is upset, needs an order or booking changed or cancelled, or the business instructions say to. Everything else: "handoff": false. When handing off, write a short, warm reply that tells them the team will reply here.
 
 ## Output
-Reply with ONE JSON object only: {"reply": "<message to send>", "handoff": true|false, "product_query": "<short search phrase, or null>"}`;
+Reply with ONE JSON object only: {"reply": "<message to send>", "handoff": true|false, "product_query": "<short search phrase, or null>", "order_number": "<order number, or null>"}`;
 }
 
 /** Gemini JSON-mode schema for the reply contract above. */
@@ -299,6 +308,7 @@ export const CHATBOT_REPLY_SCHEMA = {
     reply: { type: "STRING" },
     handoff: { type: "BOOLEAN" },
     product_query: { type: "STRING", nullable: true },
+    order_number: { type: "STRING", nullable: true },
   },
   required: ["reply", "handoff"],
 } as const;
@@ -337,16 +347,20 @@ export function toChatHistory(
 // ------------------------------------------------------------
 
 export type ChatbotReply =
-  | { ok: true; reply: string; handoff: boolean; productQuery: string | null }
+  | { ok: true; reply: string; handoff: boolean; productQuery: string | null; orderNumberQuery: string | null }
   | { ok: false; error: string };
 
-export function parseChatbotReply(raw: string): { reply: string; handoff: boolean; productQuery: string | null } {
+export function parseChatbotReply(
+  raw: string,
+): { reply: string; handoff: boolean; productQuery: string | null; orderNumberQuery: string | null } {
   const obj = parseJsonObject(raw);
   if (obj && typeof obj.reply === "string") {
     return {
       reply: toWhatsAppFormatting(obj.reply.trim()).slice(0, 1000),
       handoff: obj.handoff === true,
       productQuery: typeof obj.product_query === "string" && obj.product_query.trim() ? obj.product_query.trim().slice(0, 100) : null,
+      orderNumberQuery:
+        typeof obj.order_number === "string" && obj.order_number.trim() ? obj.order_number.trim().slice(0, 30) : null,
     };
   }
   // Truncated or slightly broken JSON: salvage the "reply" string.
@@ -360,10 +374,12 @@ export function parseChatbotReply(raw: string): { reply: string; handoff: boolea
     }
     if (reply.trim()) {
       const pq = /"product_query"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
+      const on = /"order_number"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
       return {
         reply: toWhatsAppFormatting(reply.trim()).slice(0, 1000),
         handoff: /"handoff"\s*:\s*true/.test(raw),
         productQuery: pq?.[1]?.trim() ? pq[1].trim().slice(0, 100) : null,
+        orderNumberQuery: on?.[1]?.trim() ? on[1].trim().slice(0, 30) : null,
       };
     }
   }
@@ -371,9 +387,9 @@ export function parseChatbotReply(raw: string): { reply: string; handoff: boolea
   // message; anything else is safer handed to a human.
   const text = raw.trim();
   if (text && !text.includes("{") && text.length <= 1000) {
-    return { reply: toWhatsAppFormatting(text), handoff: false, productQuery: null };
+    return { reply: toWhatsAppFormatting(text), handoff: false, productQuery: null, orderNumberQuery: null };
   }
-  return { reply: "", handoff: true, productQuery: null };
+  return { reply: "", handoff: true, productQuery: null, orderNumberQuery: null };
 }
 
 export async function generateChatbotReply(
