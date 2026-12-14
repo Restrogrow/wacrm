@@ -105,6 +105,12 @@ async function latestCustomerMedia(
  * number instead, depending on `handoff_mode`. Never throws: a failed
  * notification shouldn't break the customer-facing reply that already
  * went out.
+ *
+ * When `handoff_disabled`, the bot must keep answering, so the chat is
+ * never marked pending (that's what makes shouldBotReply go quiet) and
+ * the team is never silently pinged (`notify_team`) — nobody should be
+ * pulled in. The customer still gets the configured contact as a card
+ * (`share_contact`) so they have a way to reach a human if they want.
  */
 async function dispatchHandoff(args: {
   db: ReturnType<typeof supabaseAdmin>;
@@ -118,14 +124,16 @@ async function dispatchHandoff(args: {
   reason: string;
 }): Promise<void> {
   const { db, settings, accountId, userId, conversationId, contactId, customerName, customerPhone, reason } = args;
-  if (settings.handoff_disabled) return;
-  await db
-    .from("conversations")
-    .update({ status: "pending", updated_at: new Date().toISOString() })
-    .eq("id", conversationId);
+  if (!settings.handoff_disabled) {
+    await db
+      .from("conversations")
+      .update({ status: "pending", updated_at: new Date().toISOString() })
+      .eq("id", conversationId);
+  }
 
   const number = settings.handoff_contact_number.trim();
   if (settings.handoff_mode === "none" || !number || !isValidE164(number)) return;
+  if (settings.handoff_disabled && settings.handoff_mode === "notify_team") return;
 
   try {
     if (settings.handoff_mode === "share_contact") {
@@ -337,11 +345,11 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
       } else {
         // Nothing matched — the AI's intro line assumed photos would
         // follow, so it reads oddly alone. A graceful hand-off instead
-        // (or, with hand-off disabled, just an honest apology that keeps
-        // the conversation open for the next message).
+        // (or, with hand-off disabled, a number to call — the chat stays
+        // open and the bot keeps answering regardless).
         await send(
           settings.handoff_disabled
-            ? "Sorry, I couldn't find that in our catalog right now — tell me a bit more about what you're looking for and I'll try again. 🙏"
+            ? "Sorry, I couldn't find that in our catalog right now — here's a number if you'd like extra help. 🙏"
             : "Sorry, I couldn't find that in our catalog right now — let me get the team to help you. 🙏",
         );
         await dispatchHandoff({
@@ -381,10 +389,11 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
       }
       // Couldn't check at all (a DB failure reading shopify_orders) —
       // that's on us, not the customer, so hand off rather than guess
-      // (or, with hand-off disabled, just say so and stay available).
+      // (or, with hand-off disabled, a number to call — the bot keeps
+      // answering regardless).
       await send(
         settings.handoff_disabled
-          ? "Sorry, I couldn't check that order right now — please try again in a bit. 🙏"
+          ? "Sorry, I couldn't check that order right now — here's a number if you'd like extra help. 🙏"
           : "Sorry, I couldn't check that order right now — let me get the team to help. 🙏",
       );
       await dispatchHandoff({
@@ -402,7 +411,7 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     }
 
     if (result.reply) await send(result.reply);
-    if (result.handoff && !settings.handoff_disabled) {
+    if (result.handoff) {
       // Only add the handoff line when the reply didn't already say so.
       if (!result.reply) await send(settings.handoff_message);
       await dispatchHandoff({
