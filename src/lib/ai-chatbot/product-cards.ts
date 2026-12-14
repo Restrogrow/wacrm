@@ -53,6 +53,7 @@ export async function sendProductCards(args: SendProductCardsArgs): Promise<{ se
         text: caption,
       })
 
+    let delivered = false
     try {
       if (linkProduct.image_url && /^https:\/\//i.test(linkProduct.image_url)) {
         await engineSendMedia({
@@ -68,14 +69,36 @@ export async function sendProductCards(args: SendProductCardsArgs): Promise<{ se
         await sendText()
       }
       sent++
+      delivered = true
     } catch (err) {
       console.error('[ai-chatbot] product card image send failed, falling back to text:', err instanceof Error ? err.message : err)
       try {
         await sendText()
         sent++
+        delivered = true
       } catch (err2) {
         console.error('[ai-chatbot] product card text fallback failed:', err2 instanceof Error ? err2.message : err2)
       }
+    }
+
+    if (delivered) {
+      // Best-effort log for the Shopify dashboard's "AI sent" count —
+      // never let a logging failure break the customer-facing send that
+      // already went out.
+      await args.db
+        .from('ai_product_card_sends')
+        .insert({
+          account_id: args.accountId,
+          conversation_id: args.conversationId,
+          contact_id: args.contactId,
+          retailer_id: p.retailerId,
+          product_title: p.title,
+          price_paise: p.sale_price_paise ?? p.price_paise,
+          currency: p.currency,
+        })
+        .then(({ error }) => {
+          if (error) console.error('[ai-chatbot] could not log product card send:', error.message)
+        })
     }
   }
   return { sent }

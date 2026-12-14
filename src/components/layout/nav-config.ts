@@ -13,6 +13,7 @@ import {
   GitBranch,
   IndianRupee,
   LayoutDashboard,
+  LineChart,
   Megaphone,
   MessageSquare,
   Package,
@@ -67,6 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/pipelines", label: "Pipelines", icon: GitBranch },
       { href: "/orders", label: "Orders & payments", icon: IndianRupee },
       { href: "/catalog", label: "Catalog", icon: Package },
+      { href: "/shopify-dashboard", label: "Shopify dashboard", icon: LineChart },
     ],
   },
   {
