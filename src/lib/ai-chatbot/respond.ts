@@ -422,9 +422,14 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     if (orderNumberQuery) {
       const lookup = await lookupShopifyOrderStatus(db, input.accountId, orderNumberQuery);
       if (lookup) {
-        // A genuinely missing order isn't a system failure — this text
-        // just asks the customer to double-check, no hand-off needed.
-        if (result.reply) await send(result.reply);
+        // Never send the model's own "reply" line here — it's supposed
+        // to be a neutral "checking now" acknowledgement (the prompt
+        // says not to guess the status), but in practice it sometimes
+        // confidently claims a status/detail that then flatly
+        // contradicts the real lookup sent right after (seen live:
+        // "I see order #41235 for Emporio Armani..." immediately
+        // followed by "I couldn't find an order #41235"). The real
+        // lookup below is the only answer that's ever actually correct.
         await send(
           renderOrderStatusReply(
             lookup.info,
