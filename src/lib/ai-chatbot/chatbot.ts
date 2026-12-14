@@ -163,7 +163,14 @@ export function shouldBotReply(i: ReplyDecisionInput): ReplyDecision {
   // while. If nobody picked it up, the bot resumes so the customer
   // isn't left unanswered. The hand-off time is approximated by the
   // last bot message (the hand-off reply itself).
-  if (i.conversationStatus === "pending") {
+  //
+  // That resume reply becomes the new "last bot message" — so on a
+  // status that never gets reset back off "pending" (nothing does,
+  // today), the very next customer message re-reads as "just handed
+  // off" and goes quiet again, in a loop. handoff_disabled means this
+  // account should never go quiet for this reason at all, so a stale
+  // "pending" from before it was turned on must not block replies either.
+  if (i.conversationStatus === "pending" && !i.settings?.handoff_disabled) {
     const handedOffAt = i.lastBotMessageAt ? new Date(i.lastBotMessageAt).getTime() : null;
     if (handedOffAt === null || i.now - handedOffAt < HANDOFF_QUIET_MS) {
       return { reply: false, reason: "handed_off" };

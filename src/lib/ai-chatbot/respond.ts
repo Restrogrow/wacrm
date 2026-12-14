@@ -261,6 +261,19 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     });
     if (!decision.reply) return;
 
+    // A stale "pending" from before handoff_disabled was turned on (or
+    // from before this message, now bypassed) — clear it so the inbox
+    // doesn't keep showing Pending for a chat the bot is actively
+    // answering. Best-effort, not on the reply's critical path.
+    if (settings.handoff_disabled && conv?.status === "pending") {
+      db.from("conversations")
+        .update({ status: "open", updated_at: new Date().toISOString() })
+        .eq("id", input.conversationId)
+        .then(({ error }) => {
+          if (error) console.error("[ai-chatbot] could not clear stale pending status:", error.message);
+        });
+    }
+
     // Account-wide daily cap and AI credits. Over either, the bot stays
     // quiet and the message waits in the inbox for the team like any
     // other message — which is why running out pauses the bot rather
