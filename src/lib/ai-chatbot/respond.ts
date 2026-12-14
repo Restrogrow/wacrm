@@ -261,11 +261,16 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     });
     if (!decision.reply) return;
 
-    // A stale "pending" from before handoff_disabled was turned on (or
-    // from before this message, now bypassed) — clear it so the inbox
-    // doesn't keep showing Pending for a chat the bot is actively
-    // answering. Best-effort, not on the reply's critical path.
-    if (settings.handoff_disabled && conv?.status === "pending") {
+    // Getting here with conv.status still "pending" means either
+    // handoff_disabled bypassed it, or the 2-hour quiet window elapsed
+    // and the bot is resuming (shouldBotReply's documented behaviour:
+    // "if nobody picked it up, the bot resumes"). Nothing elsewhere
+    // ever clears "pending" off a conversation, so without this, the
+    // very reply being sent now becomes the new lastBotMessageAt — and
+    // the *next* customer message reads as "just handed off" again,
+    // going quiet for another 2 hours, on repeat, forever. Pre-existing
+    // bug, not specific to handoff_disabled — fix for every account.
+    if (conv?.status === "pending") {
       db.from("conversations")
         .update({ status: "open", updated_at: new Date().toISOString() })
         .eq("id", input.conversationId)
