@@ -34,6 +34,26 @@ export function normalizeOrderNumberQuery(raw: string): string | null {
   return digits ? `#${digits}` : null;
 }
 
+/**
+ * Fallback order-number extraction straight from message text, used
+ * when the model's own structured "order_number" field comes back
+ * null even though a number is plainly there — seen in practice: the
+ * model writes a reply like "Checking order #41215 for you..." but
+ * leaves order_number unset, so the real lookup never runs and the
+ * acknowledgement repeats forever on every follow-up. Requires a "#"
+ * or an "order"/"id"/"no" keyword next to the digits (not just any
+ * 4-7 digit run) so a price, pincode or phone fragment doesn't match.
+ */
+export function extractOrderNumberFromText(text: string): string | null {
+  const hash = text.match(/#\s*(\d{4,7})\b/);
+  if (hash) return hash[1];
+  const numberThenKeyword = text.match(/\b(\d{4,7})\b\s*(?:is\s*)?(?:my\s*|meri\s*|apna\s*)?(?:order|id)\b/i);
+  if (numberThenKeyword) return numberThenKeyword[1];
+  const keywordThenNumber = text.match(/\border\s*(?:id|number|no\.?)?\s*(?:is\s*|hai\s*)?[:#-]?\s*(\d{4,7})\b/i);
+  if (keywordThenNumber) return keywordThenNumber[1];
+  return null;
+}
+
 export interface OrderTracking {
   number: string | null;
   url: string | null;

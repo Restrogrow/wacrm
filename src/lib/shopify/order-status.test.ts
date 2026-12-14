@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   classifyOrderStatus,
+  extractOrderNumberFromText,
   normalizeOrderNumberQuery,
   renderOrderStatusReply,
   type OrderStatusInfo,
@@ -18,6 +19,24 @@ describe('normalizeOrderNumberQuery', () => {
   it('returns null when there are no digits', () => {
     expect(normalizeOrderNumberQuery('')).toBeNull();
     expect(normalizeOrderNumberQuery('my order')).toBeNull();
+  });
+});
+
+describe('extractOrderNumberFromText', () => {
+  it('catches a #-prefixed number anywhere', () => {
+    expect(extractOrderNumberFromText('Checking order #41215 for you right now...')).toBe('41215');
+  });
+
+  it('catches a bare number next to an order/id keyword, either order', () => {
+    expect(extractOrderNumberFromText('41215 is order id please check')).toBe('41215');
+    expect(extractOrderNumberFromText('my order id is 41215')).toBe('41215');
+    expect(extractOrderNumberFromText('order number 41215')).toBe('41215');
+  });
+
+  it('does not match a bare number with no order/id context', () => {
+    expect(extractOrderNumberFromText('Price: 3500 incl shipping')).toBeNull();
+    expect(extractOrderNumberFromText('pincode is 110027')).toBeNull();
+    expect(extractOrderNumberFromText('Did u check?')).toBeNull();
   });
 });
 

@@ -14,7 +14,12 @@ import { downloadMedia, getMediaUrl } from "@/lib/whatsapp/meta-api";
 import { isValidE164 } from "@/lib/whatsapp/phone-utils";
 import { resolveConversationByPhone } from "@/lib/whatsapp/resolve-conversation";
 import { loadCatalogAwareness, searchProductsForChatbot } from "@/lib/catalog/chatbot-search";
-import { hasActiveShopifyStore, lookupShopifyOrderStatus, renderOrderStatusReply } from "@/lib/shopify/order-status";
+import {
+  extractOrderNumberFromText,
+  hasActiveShopifyStore,
+  lookupShopifyOrderStatus,
+  renderOrderStatusReply,
+} from "@/lib/shopify/order-status";
 import { sendProductCards } from "./product-cards";
 import type { ChatbotSettings } from "./chatbot";
 import {
@@ -222,11 +227,18 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         .select("status, assigned_agent_id")
         .eq("id", input.conversationId)
         .maybeSingle(),
+      // A broadcast/campaign template send is attributed to sender_type
+      // "agent" too, but it isn't a human actively in this chat — don't
+      // let it trigger the "stay quiet, an agent's handling this"
+      // pause. Unlike the pending-status gate above, this one has no
+      // time-based auto-resume, so a customer replying to a broadcast
+      // and never messaging again was getting stuck in silence forever.
       db
         .from("messages")
         .select("created_at")
         .eq("conversation_id", input.conversationId)
         .eq("sender_type", "agent")
+        .neq("content_type", "template")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
@@ -385,8 +397,30 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
       return;
     }
 
-    if (result.orderNumberQuery) {
-      const lookup = await lookupShopifyOrderStatus(db, input.accountId, result.orderNumberQuery);
+    // The model sometimes writes a reply that clearly intends to check
+    // an order ("Checking order #41215...") without actually setting
+    // order_number — then every follow-up nudge repeats the same empty
+    // acknowledgement forever, since the real lookup never runs. Fall
+    // back to extracting it ourselves: first from this message, then
+    // (for a numberless nudge like "did u check?") the most recent
+    // order number the customer mentioned earlier in this chat.
+    let orderNumberQuery = result.orderNumberQuery;
+    if (!orderNumberQuery && shopifyConnected) {
+      orderNumberQuery = extractOrderNumberFromText(input.text);
+      if (!orderNumberQuery) {
+        for (const m of (recent ?? []) as { sender_type: string; content_type: string | null; content_text: string | null }[]) {
+          if (m.sender_type !== "customer" || !m.content_text) continue;
+          const found = extractOrderNumberFromText(m.content_text);
+          if (found) {
+            orderNumberQuery = found;
+            break;
+          }
+        }
+      }
+    }
+
+    if (orderNumberQuery) {
+      const lookup = await lookupShopifyOrderStatus(db, input.accountId, orderNumberQuery);
       if (lookup) {
         // A genuinely missing order isn't a system failure — this text
         // just asks the customer to double-check, no hand-off needed.
@@ -423,7 +457,7 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         contactId: input.contactId,
         customerName: (contact?.name as string | null | undefined) ?? null,
         customerPhone: (contact?.phone as string | null | undefined) ?? null,
-        reason: `asked about order ${result.orderNumberQuery}, couldn't check it`,
+        reason: `asked about order ${orderNumberQuery}, couldn't check it`,
       });
       return;
     }
