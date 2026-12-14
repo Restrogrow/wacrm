@@ -152,6 +152,22 @@ export async function PUT(request: Request) {
       } = writableSettings
       ;({ data, error } = await upsert(rest2))
     }
+    // Migration 119 not run yet: save without handoff_disabled rather
+    // than failing the whole form.
+    if (error && /handoff_disabled/.test(error.message ?? '')) {
+      if (settings.handoff_disabled) {
+        return NextResponse.json(
+          {
+            error:
+              'The hand-off toggle is not set up yet. Run supabase/migrations/119_chatbot_handoff_disabled.sql in the Supabase SQL editor.',
+            code: 'missing_handoff_disabled_column',
+          },
+          { status: 503 },
+        )
+      }
+      const { handoff_disabled: _hd, ...rest3 } = writableSettings
+      ;({ data, error } = await upsert(rest3))
+    }
     if (isMissingTable(error)) return MISSING
     if (error) return NextResponse.json({ error: (console.error('[api] database error:', error.message), 'Something went wrong. Please try again.') }, { status: 500 })
     return NextResponse.json({ settings: normalizeChatbotSettings(data) })

@@ -118,6 +118,7 @@ async function dispatchHandoff(args: {
   reason: string;
 }): Promise<void> {
   const { db, settings, accountId, userId, conversationId, contactId, customerName, customerPhone, reason } = args;
+  if (settings.handoff_disabled) return;
   await db
     .from("conversations")
     .update({ status: "pending", updated_at: new Date().toISOString() })
@@ -335,8 +336,14 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         });
       } else {
         // Nothing matched — the AI's intro line assumed photos would
-        // follow, so it reads oddly alone. A graceful hand-off instead.
-        await send("Sorry, I couldn't find that in our catalog right now — let me get the team to help you. 🙏");
+        // follow, so it reads oddly alone. A graceful hand-off instead
+        // (or, with hand-off disabled, just an honest apology that keeps
+        // the conversation open for the next message).
+        await send(
+          settings.handoff_disabled
+            ? "Sorry, I couldn't find that in our catalog right now — tell me a bit more about what you're looking for and I'll try again. 🙏"
+            : "Sorry, I couldn't find that in our catalog right now — let me get the team to help you. 🙏",
+        );
         await dispatchHandoff({
           db,
           settings,
@@ -373,8 +380,13 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
         return;
       }
       // Couldn't check at all (a DB failure reading shopify_orders) —
-      // that's on us, not the customer, so hand off rather than guess.
-      await send("Sorry, I couldn't check that order right now — let me get the team to help. 🙏");
+      // that's on us, not the customer, so hand off rather than guess
+      // (or, with hand-off disabled, just say so and stay available).
+      await send(
+        settings.handoff_disabled
+          ? "Sorry, I couldn't check that order right now — please try again in a bit. 🙏"
+          : "Sorry, I couldn't check that order right now — let me get the team to help. 🙏",
+      );
       await dispatchHandoff({
         db,
         settings,
@@ -390,7 +402,7 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     }
 
     if (result.reply) await send(result.reply);
-    if (result.handoff) {
+    if (result.handoff && !settings.handoff_disabled) {
       // Only add the handoff line when the reply didn't already say so.
       if (!result.reply) await send(settings.handoff_message);
       await dispatchHandoff({

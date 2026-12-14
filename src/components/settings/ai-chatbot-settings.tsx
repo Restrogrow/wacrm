@@ -485,7 +485,28 @@ export function AiChatbotSettings() {
                 title="Hand-off to your team"
                 subtitle="When and how the bot steps aside for a human."
               />
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+
+              <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium">Never hand off</p>
+                  <p className="text-sm text-muted-foreground">
+                    The bot always keeps answering itself — complaints, order changes, anything. It never marks a chat
+                    Pending or contacts your team.
+                  </p>
+                </div>
+                <Switch
+                  checked={settings.handoff_disabled}
+                  onCheckedChange={(v) => update({ handoff_disabled: v })}
+                  disabled={readOnly}
+                />
+              </div>
+
+              <div
+                className={cn(
+                  'grid gap-4 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)]',
+                  settings.handoff_disabled && 'opacity-50',
+                )}
+              >
                 <Field label="Stay quiet after a team reply (minutes)">
                   <Input
                     type="number"
@@ -504,12 +525,17 @@ export function AiChatbotSettings() {
                     value={settings.handoff_message}
                     onChange={(e) => update({ handoff_message: e.target.value })}
                     maxLength={1000}
-                    disabled={readOnly}
+                    disabled={readOnly || settings.handoff_disabled}
                   />
                 </Field>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)_minmax(0,1fr)]">
+              <div
+                className={cn(
+                  'grid gap-4 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)_minmax(0,1fr)]',
+                  settings.handoff_disabled && 'opacity-50',
+                )}
+              >
                 <Field
                   label="On hand-off, also"
                   hint="What to do with the number below, if set."
@@ -517,7 +543,7 @@ export function AiChatbotSettings() {
                   <Select
                     value={settings.handoff_mode}
                     onValueChange={(v) => v && update({ handoff_mode: v as ChatbotSettings['handoff_mode'] })}
-                    disabled={readOnly}
+                    disabled={readOnly || settings.handoff_disabled}
                   >
                     <SelectTrigger className="w-full">
                       <SelectValue />
@@ -535,7 +561,7 @@ export function AiChatbotSettings() {
                     onChange={(e) => update({ handoff_contact_name: e.target.value })}
                     placeholder="e.g. Support Team"
                     maxLength={80}
-                    disabled={readOnly || settings.handoff_mode === 'none'}
+                    disabled={readOnly || settings.handoff_disabled || settings.handoff_mode === 'none'}
                   />
                 </Field>
                 <Field label="Contact number" hint="WhatsApp number, with country code (e.g. +919876543210).">
@@ -544,7 +570,7 @@ export function AiChatbotSettings() {
                     onChange={(e) => update({ handoff_contact_number: e.target.value })}
                     placeholder="+91XXXXXXXXXX"
                     maxLength={20}
-                    disabled={readOnly || settings.handoff_mode === 'none'}
+                    disabled={readOnly || settings.handoff_disabled || settings.handoff_mode === 'none'}
                   />
                 </Field>
               </div>
