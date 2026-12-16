@@ -111,7 +111,9 @@ export default function ForgotPasswordPage() {
               />
             </div>
 
-            {captcha.widget}
+            {/* Turnstile temporarily disabled (Supabase Auth > Attack Protection captcha
+                toggled off too) — see login/page.tsx. Re-enable both together when told to. */}
+            {/* {captcha.widget} */}
 
             <Button
               type="submit"

@@ -194,7 +194,10 @@ function LoginPageInner() {
             </div>
           </div>
 
-          {captcha.widget}
+          {/* Turnstile temporarily disabled (Supabase Auth > Attack Protection captcha
+              toggled off too) — a Shopify App Store reviewer's automated login attempt
+              couldn't get past it. Re-enable both together when told to. */}
+          {/* {captcha.widget} */}
 
           <Button
             type="submit"
