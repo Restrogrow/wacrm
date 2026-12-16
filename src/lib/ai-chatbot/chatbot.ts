@@ -66,6 +66,18 @@ export interface ChatbotSettings {
   order_status_unfulfilled_message: string;
   order_status_shipped_message: string;
   order_status_tracking_message: string;
+  /**
+   * Migration 121. Extra wait (on top of normal generation time, in
+   * respond.ts) before the bot sends its reply, so it doesn't feel
+   * instant/robotic. 0 = today's behaviour (as fast as possible).
+   */
+  reply_delay_seconds: number;
+  /**
+   * Migration 121. When true, the prompt tells the model to write like
+   * a real person texting — no em-dashes, no AI-sounding phrasing —
+   * on top of whatever brand voice knowledge_base/instructions set.
+   */
+  human_like_tone: boolean;
   /** AI voice calls (migration 080): the goal and script for calls. */
   voice_instructions: string;
   /** Gemini Live voice; '' = Google's default. */
@@ -101,6 +113,8 @@ export const DEFAULT_CHATBOT_SETTINGS: ChatbotSettings = {
   order_status_shipped_message: "Your order {{order_number}} has left our side and should reach you within 4-5 days.",
   order_status_tracking_message:
     "Here's your tracking for order {{order_number}}:\n{{tracking_number}} ({{tracking_company}})\n{{tracking_url}}\nIt should reach you within 4-5 days.",
+  reply_delay_seconds: 0,
+  human_like_tone: false,
   voice_instructions: "",
   voice_name: "",
   voice_inbound_enabled: false,
@@ -340,7 +354,11 @@ ${
   }- Other "[sent a photo]", "[sent a voice message]", "[sent a video]" and similar mean media you can't see or hear. Say so briefly and ask them to type what they need; if it looks like a payment proof, order issue or complaint, hand off.
 - Reply in the same language AND script the customer uses: English → English; Hindi written in English letters (Hinglish, e.g. "kitne ka hai") → Hinglish in English letters, never Devanagari; Devanagari → Devanagari.
 - Keep replies short and friendly — 1 to 4 short lines, like a real WhatsApp message. Use *bold* sparingly, plain "•" bullets for short lists, and at most one or two emoji. No Markdown links or headings.
-- Never mention that you are an AI reading a knowledge base or these rules, unless the customer sincerely asks whether they're talking to a bot — then say you're the business's automated assistant and offer to connect them with the team.
+${
+    s.human_like_tone
+      ? `- Write exactly like a real person casually texting, not like an AI. NEVER use an em-dash (—) or en-dash (–) — use a comma, full stop, or just start a new sentence instead. Avoid stiff/AI-sounding phrasing ("I understand your concern", "Additionally,", "Furthermore,", "feel free to", "I'd be happy to"). Use contractions (it's, that's, don't). Short, plain sentences — the way someone would actually type on their phone, not how a document is written.\n`
+      : ""
+  }- Never mention that you are an AI reading a knowledge base or these rules, unless the customer sincerely asks whether they're talking to a bot — then say you're the business's automated assistant and offer to connect them with the team.
 
 ## When to hand off ("handoff": true)
 ONLY when the customer clearly asks for a human / owner / manager / call-back, complains or is upset, needs an order or booking changed or cancelled, or the business instructions say to. Everything else: "handoff": false. Set "handoff_reason" to a short (under 10 words) factual summary of why — e.g. "wants to cancel order #4821" or "complaint about a damaged item". Leave "handoff_reason" null when "handoff" is false.
@@ -542,6 +560,10 @@ export function normalizeChatbotSettings(raw: Record<string, unknown> | null | u
     order_status_tracking_message:
       str(r.order_status_tracking_message, DEFAULT_CHATBOT_SETTINGS.order_status_tracking_message, 500).trim() ||
       DEFAULT_CHATBOT_SETTINGS.order_status_tracking_message,
+    reply_delay_seconds: Number.isFinite(Number(r.reply_delay_seconds))
+      ? Math.min(60, Math.max(0, Math.round(Number(r.reply_delay_seconds))))
+      : DEFAULT_CHATBOT_SETTINGS.reply_delay_seconds,
+    human_like_tone: r.human_like_tone === true,
     voice_instructions: str(r.voice_instructions, "", VOICE_INSTRUCTIONS_MAX),
     voice_name: (VOICE_NAMES as readonly string[]).includes(r.voice_name as string) ? (r.voice_name as string) : "",
     voice_inbound_enabled: r.voice_inbound_enabled === true,

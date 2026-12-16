@@ -474,6 +474,35 @@ export function AiChatbotSettings() {
                   />
                 </Field>
               </div>
+
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+                <Field
+                  label="Reply delay (seconds)"
+                  hint="Extra wait before sending, so it doesn't feel instant. 0 = as fast as possible."
+                >
+                  <Input
+                    type="number"
+                    min={0}
+                    max={60}
+                    value={settings.reply_delay_seconds}
+                    onChange={(e) => update({ reply_delay_seconds: Number(e.target.value) })}
+                    disabled={readOnly}
+                  />
+                </Field>
+                <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-medium">Sound more human</p>
+                    <p className="text-sm text-muted-foreground">
+                      No em-dashes, no stiff AI phrasing — writes like someone casually texting.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={settings.human_like_tone}
+                    onCheckedChange={(v) => update({ human_like_tone: v })}
+                    disabled={readOnly}
+                  />
+                </div>
+              </div>
             </CardContent>
           </Card>
 

@@ -351,6 +351,14 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
       return;
     }
 
+    // Optional extra pacing on top of however long generation itself
+    // took, so the reply doesn't feel instant/robotic. 0 by default —
+    // today's as-fast-as-possible behaviour. The "typing…" indicator
+    // (above) stays up the whole time.
+    if (settings.reply_delay_seconds > 0) {
+      await sleep(settings.reply_delay_seconds * 1000);
+    }
+
     const send = (text: string) =>
       engineSendText({
         accountId: input.accountId,

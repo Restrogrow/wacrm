@@ -168,6 +168,22 @@ export async function PUT(request: Request) {
       const { handoff_disabled: _hd, ...rest3 } = writableSettings
       ;({ data, error } = await upsert(rest3))
     }
+    // Migration 121 not run yet: save without reply pacing/tone rather
+    // than failing the whole form.
+    if (error && /(reply_delay_seconds|human_like_tone)/.test(error.message ?? '')) {
+      if (settings.reply_delay_seconds > 0 || settings.human_like_tone) {
+        return NextResponse.json(
+          {
+            error:
+              'Reply pacing/tone is not set up yet. Run supabase/migrations/121_chatbot_pacing_and_tone.sql in the Supabase SQL editor.',
+            code: 'missing_pacing_tone_columns',
+          },
+          { status: 503 },
+        )
+      }
+      const { reply_delay_seconds: _rds, human_like_tone: _hlt, ...rest4 } = writableSettings
+      ;({ data, error } = await upsert(rest4))
+    }
     if (isMissingTable(error)) return MISSING
     if (error) return NextResponse.json({ error: (console.error('[api] database error:', error.message), 'Something went wrong. Please try again.') }, { status: 500 })
     return NextResponse.json({ settings: normalizeChatbotSettings(data) })
