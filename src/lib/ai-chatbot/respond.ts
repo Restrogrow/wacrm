@@ -404,11 +404,22 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     // back to extracting it ourselves: first from this message, then
     // (for a numberless nudge like "did u check?") the most recent
     // order number the customer mentioned earlier in this chat.
+    //
+    // Bounded to a short time window on purpose — seen live: a
+    // completely unrelated question ("is the store open today?",
+    // "give me your address") got answered with a stale order-status
+    // template because an order number had been mentioned hours/days
+    // earlier in the same long-running conversation. Reusing it is
+    // only right for an active back-and-forth about that same order,
+    // not for anything that happens to share a chat history with one.
+    const ORDER_MENTION_REUSE_WINDOW_MS = 30 * 60_000;
     let orderNumberQuery = result.orderNumberQuery;
     if (!orderNumberQuery && shopifyConnected) {
       orderNumberQuery = extractOrderNumberFromText(input.text);
       if (!orderNumberQuery) {
-        for (const m of (recent ?? []) as { sender_type: string; content_type: string | null; content_text: string | null }[]) {
+        const nowMs = Date.now();
+        for (const m of (recent ?? []) as { sender_type: string; content_type: string | null; content_text: string | null; created_at: string }[]) {
+          if (nowMs - new Date(m.created_at).getTime() > ORDER_MENTION_REUSE_WINDOW_MS) break; // recent is newest-first — older than the window means stop
           if (m.sender_type !== "customer" || !m.content_text) continue;
           const found = extractOrderNumberFromText(m.content_text);
           if (found) {
