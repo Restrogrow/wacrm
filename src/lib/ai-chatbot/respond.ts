@@ -407,35 +407,18 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
 
     // The model sometimes writes a reply that clearly intends to check
     // an order ("Checking order #41215...") without actually setting
-    // order_number — then every follow-up nudge repeats the same empty
-    // acknowledgement forever, since the real lookup never runs. Fall
-    // back to extracting it ourselves: first from this message, then
-    // (for a numberless nudge like "did u check?") the most recent
-    // order number the customer mentioned earlier in this chat.
-    //
-    // Bounded to a short time window on purpose — seen live: a
-    // completely unrelated question ("is the store open today?",
-    // "give me your address") got answered with a stale order-status
-    // template because an order number had been mentioned hours/days
-    // earlier in the same long-running conversation. Reusing it is
-    // only right for an active back-and-forth about that same order,
-    // not for anything that happens to share a chat history with one.
-    const ORDER_MENTION_REUSE_WINDOW_MS = 30 * 60_000;
+    // order_number — the real lookup never runs, so the acknowledgement
+    // alone repeats forever. Fall back to extracting it directly from
+    // THIS message only. Deliberately not reused from earlier in the
+    // chat (that was tried — even bounded to 30 minutes, it still
+    // hijacked a genuinely unrelated next question, e.g. "is the shop
+    // open today?" answered minutes later with a stale "couldn't find
+    // order #X" reply, because it discarded the model's own correct
+    // null/different-topic reply). A number given right now is always
+    // safe to act on; one inferred from history isn't.
     let orderNumberQuery = result.orderNumberQuery;
     if (!orderNumberQuery && shopifyConnected) {
       orderNumberQuery = extractOrderNumberFromText(input.text);
-      if (!orderNumberQuery) {
-        const nowMs = Date.now();
-        for (const m of (recent ?? []) as { sender_type: string; content_type: string | null; content_text: string | null; created_at: string }[]) {
-          if (nowMs - new Date(m.created_at).getTime() > ORDER_MENTION_REUSE_WINDOW_MS) break; // recent is newest-first — older than the window means stop
-          if (m.sender_type !== "customer" || !m.content_text) continue;
-          const found = extractOrderNumberFromText(m.content_text);
-          if (found) {
-            orderNumberQuery = found;
-            break;
-          }
-        }
-      }
     }
 
     if (orderNumberQuery) {
