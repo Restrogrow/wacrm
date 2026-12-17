@@ -15,7 +15,6 @@ import { isValidE164 } from "@/lib/whatsapp/phone-utils";
 import { resolveConversationByPhone } from "@/lib/whatsapp/resolve-conversation";
 import { loadCatalogAwareness, searchProductsForChatbot } from "@/lib/catalog/chatbot-search";
 import {
-  extractOrderNumberFromText,
   hasActiveShopifyStore,
   lookupShopifyOrderStatus,
   renderOrderStatusReply,
@@ -405,21 +404,17 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
       return;
     }
 
-    // The model sometimes writes a reply that clearly intends to check
-    // an order ("Checking order #41215...") without actually setting
-    // order_number — the real lookup never runs, so the acknowledgement
-    // alone repeats forever. Fall back to extracting it directly from
-    // THIS message only. Deliberately not reused from earlier in the
-    // chat (that was tried — even bounded to 30 minutes, it still
-    // hijacked a genuinely unrelated next question, e.g. "is the shop
-    // open today?" answered minutes later with a stale "couldn't find
-    // order #X" reply, because it discarded the model's own correct
-    // null/different-topic reply). A number given right now is always
-    // safe to act on; one inferred from history isn't.
-    let orderNumberQuery = result.orderNumberQuery;
-    if (!orderNumberQuery && shopifyConnected) {
-      orderNumberQuery = extractOrderNumberFromText(input.text);
-    }
+    // Trusting the model's own "order_number" extraction directly — no
+    // regex fallback. A regex pass over the current message or chat
+    // history can't tell a genuine continuation ("did you check?" right
+    // after asking about order #X) apart from an unrelated new question
+    // that merely follows one in the same conversation ("is the shop
+    // open today?" minutes after order #X was asked about) — it kept
+    // hijacking the latter. The model sees the whole conversation and
+    // can actually make that judgment; chatbot.ts's "## Order status"
+    // prompt now spells out the exact rule (never reuse an old number
+    // once the topic has moved on) instead of leaving it implicit.
+    const orderNumberQuery = result.orderNumberQuery;
 
     if (orderNumberQuery) {
       const lookup = await lookupShopifyOrderStatus(db, input.accountId, orderNumberQuery);
