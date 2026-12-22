@@ -15,7 +15,8 @@ import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
 import { hasMinRole } from '@/lib/auth/roles'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { fetchAdSpend } from '@/lib/whatsapp-ads/ad-spend'
-import { loadWhatsAppAdsData } from '@/lib/whatsapp-ads/queries'
+import { fetchAdAccountsList, fetchFacebookPages, fetchPagePosts, fetchPostInfo } from '@/lib/whatsapp-ads/facebook-connect'
+import { loadWhatsAppAdsData, type FacebookConnectionData } from '@/lib/whatsapp-ads/queries'
 import { decrypt } from '@/lib/whatsapp/encryption'
 
 export async function GET(request: Request) {
@@ -38,15 +39,24 @@ export async function GET(request: Request) {
 
     let spend: { amount: number; currency: string } | null = null
     let adAccountConnected = false
+    const facebook: FacebookConnectionData = { connected: false, page: null, posts: [], availablePages: null, availableAdAccounts: null }
+
     if (db) {
       const { data: config } = await db
         .from('whatsapp_config')
-        .select('access_token, meta_capi_access_token, meta_ad_account_id')
+        .select(
+          'access_token, meta_capi_access_token, meta_fb_user_access_token, meta_ad_account_id, meta_page_id, meta_page_name, meta_page_picture_url, meta_page_access_token',
+        )
         .eq('account_id', ctx.accountId)
         .maybeSingle()
       const adAccountId = config?.meta_ad_account_id as string | null | undefined
       adAccountConnected = !!adAccountId
-      const encryptedToken = (config?.meta_capi_access_token as string | null) || (config?.access_token as string | null)
+      // Prefer the Facebook-connect user token (has ads_read from this
+      // flow) over the older manual-override/WhatsApp tokens.
+      const encryptedToken =
+        (config?.meta_fb_user_access_token as string | null) ||
+        (config?.meta_capi_access_token as string | null) ||
+        (config?.access_token as string | null)
       if (adAccountId && encryptedToken) {
         // `to` is exclusive (start of the day after the last included day);
         // Meta's time_range is inclusive on both ends, so step back a day.
@@ -55,10 +65,64 @@ export async function GET(request: Request) {
         const result = await fetchAdSpend({ adAccountId, token: decrypt(encryptedToken), since, until })
         if (result.ok) spend = { amount: result.data.spend, currency: result.data.currency }
       }
+
+      const fbUserToken = config?.meta_fb_user_access_token as string | null
+      facebook.connected = !!fbUserToken
+      if (fbUserToken) {
+        const userToken = decrypt(fbUserToken)
+        const [pagesList, adAccountsList] = await Promise.all([
+          fetchFacebookPages(userToken),
+          fetchAdAccountsList(userToken),
+        ])
+        if (pagesList.ok) facebook.availablePages = pagesList.data.map((p) => ({ id: p.id, name: p.name, pictureUrl: p.pictureUrl }))
+        if (adAccountsList.ok) facebook.availableAdAccounts = adAccountsList.data.map((a) => ({ id: a.id, name: a.name, currency: a.currency }))
+      }
+      const pageId = config?.meta_page_id as string | null
+      const pageAccessToken = config?.meta_page_access_token as string | null
+      if (pageId && pageAccessToken) {
+        const token = decrypt(pageAccessToken)
+        facebook.page = {
+          id: pageId,
+          name: (config?.meta_page_name as string | null) ?? pageId,
+          pictureUrl: (config?.meta_page_picture_url as string | null) ?? null,
+        }
+        const [posts, postInfoByKey] = await Promise.all([
+          fetchPagePosts(pageId, token, 10),
+          attachPostInfo(data.ads, token),
+        ])
+        if (posts.ok) facebook.posts = posts.data
+        for (const ad of data.ads) {
+          const info = postInfoByKey.get(ad.key)
+          if (info) ad.post = info
+        }
+      }
     }
 
-    return NextResponse.json({ ...data, spend, adAccountConnected })
+    return NextResponse.json({ ...data, spend, adAccountConnected, facebook })
   } catch (err) {
     return toErrorResponse(err)
   }
+}
+
+/** For every 'post'-type ad group, fetch that post's display info (image/caption/link) — keyed by the group's `key`, which IS the Facebook post id for that type. Best-effort: a failed lookup just means no preview, never breaks the page. */
+async function attachPostInfo(
+  ads: Array<{ key: string; type: string }>,
+  pageAccessToken: string,
+): Promise<Map<string, { imageUrl: string | null; caption: string | null; permalinkUrl: string | null; createdTime: string | null }>> {
+  const result = new Map<string, { imageUrl: string | null; caption: string | null; permalinkUrl: string | null; createdTime: string | null }>()
+  const postGroups = ads.filter((a) => a.type === 'post')
+  await Promise.all(
+    postGroups.map(async (group) => {
+      const info = await fetchPostInfo(group.key, pageAccessToken)
+      if (info.ok) {
+        result.set(group.key, {
+          imageUrl: info.data.imageUrl,
+          caption: info.data.message,
+          permalinkUrl: info.data.permalinkUrl,
+          createdTime: info.data.createdTime,
+        })
+      }
+    }),
+  )
+  return result
 }

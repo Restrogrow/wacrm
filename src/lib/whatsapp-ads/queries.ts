@@ -20,6 +20,14 @@ export interface AdGroupRow {
   /** null when the caller isn't admin+ — never 0-vs-null ambiguity. */
   paid: number | null;
   revenue: number | null;
+  /**
+   * For a 'post' row, `key` IS the Facebook post's own object id (see
+   * ad-attribution.ts). Populated by the API route (needs a live Graph
+   * API call with the connected Page's token), never by this file —
+   * null until the route fills it in, e.g. no Page connected yet, or
+   * the post lookup failed.
+   */
+  post?: { imageUrl: string | null; caption: string | null; permalinkUrl: string | null; createdTime: string | null } | null;
 }
 
 export interface NeedsReplyRow {
@@ -28,6 +36,36 @@ export interface NeedsReplyRow {
   phone: string | null;
   label: string;
   waitingSince: string;
+}
+
+export interface FacebookPageOption {
+  id: string;
+  name: string;
+  pictureUrl: string | null;
+}
+
+export interface FacebookAdAccountOption {
+  id: string;
+  name: string;
+  currency: string;
+}
+
+export interface FacebookPostPreview {
+  id: string;
+  message: string | null;
+  createdTime: string | null;
+  imageUrl: string | null;
+  permalinkUrl: string | null;
+}
+
+/** "Connect Facebook Page & Ad account" (migration 123) — set by the API route, not this query, since it needs live Graph API calls. */
+export interface FacebookConnectionData {
+  connected: boolean;
+  page: FacebookPageOption | null;
+  posts: FacebookPostPreview[];
+  /** Every Page/ad account the user can pick from — present whenever connected, so the picker can be reopened to switch later, not just right after connecting. */
+  availablePages: FacebookPageOption[] | null;
+  availableAdAccounts: FacebookAdAccountOption[] | null;
 }
 
 export interface WhatsAppAdsData {
@@ -45,6 +83,7 @@ export interface WhatsAppAdsData {
   spend?: { amount: number; currency: string } | null;
   /** Whether `whatsapp_config.meta_ad_account_id` is set — distinguishes "not connected yet" from "connected, zero spend". */
   adAccountConnected?: boolean;
+  facebook?: FacebookConnectionData;
   ads: AdGroupRow[];
   needsReply: NeedsReplyRow[];
   isAdmin: boolean;

@@ -1,13 +1,13 @@
 // ============================================================
 // Settings → WhatsApp → "Send Purchase to Meta"
 //
-//   GET    { metaDatasetId, sendPurchasesToMeta, hasCapiTokenOverride, metaAdAccountId }   Any member.
-//   PATCH  { meta_dataset_id, send_purchases_to_meta, meta_capi_access_token, meta_ad_account_id }   Admin+.
+//   GET    { metaDatasetId, sendPurchasesToMeta, hasCapiTokenOverride }   Any member.
+//   PATCH  { meta_dataset_id, send_purchases_to_meta, meta_capi_access_token }   Admin+.
 //
 // Deliberately separate from the main /api/whatsapp/config route: that
 // one re-verifies credentials against Meta and can re-register the
 // phone number on every save, which these fields have nothing to do
-// with. Row is the same whatsapp_config, added in migrations 110/113/114.
+// with. Row is the same whatsapp_config, added in migrations 110/113.
 //
 // meta_capi_access_token (migration 113) is an optional override: the
 // token Meta's Conversions API wants (e.g. "admin of the ad account")
@@ -15,8 +15,9 @@
 // access token, it's never sent back to the client once saved — GET
 // only reports whether one is set.
 //
-// meta_ad_account_id (migration 114) is the WhatsApp Ads page's Tier 2:
-// real spend from Meta's Marketing API, reusing this same token.
+// meta_ad_account_id (migration 114) used to be a manual field here —
+// it's now set via the WhatsApp Ads page's "Connect Facebook Page &
+// Ad account" picker (migration 123), not typed in by hand.
 // ============================================================
 
 import { NextResponse } from 'next/server'
@@ -32,7 +33,7 @@ export async function GET() {
     const db = supabaseAdmin()
     const { data } = await db
       .from('whatsapp_config')
-      .select('meta_dataset_id, send_purchases_to_meta, meta_capi_access_token, meta_ad_account_id')
+      .select('meta_dataset_id, send_purchases_to_meta, meta_capi_access_token')
       .eq('account_id', ctx.accountId)
       .maybeSingle()
 
@@ -40,7 +41,6 @@ export async function GET() {
       metaDatasetId: data?.meta_dataset_id ?? null,
       sendPurchasesToMeta: data?.send_purchases_to_meta ?? false,
       hasCapiTokenOverride: !!data?.meta_capi_access_token,
-      metaAdAccountId: data?.meta_ad_account_id ?? null,
     })
   } catch (err) {
     return toErrorResponse(err)
@@ -54,7 +54,6 @@ export async function PATCH(request: Request) {
       meta_dataset_id?: unknown
       send_purchases_to_meta?: unknown
       meta_capi_access_token?: unknown
-      meta_ad_account_id?: unknown
     } | null
 
     const updates: Record<string, string | boolean | null> = {}
@@ -64,10 +63,6 @@ export async function PATCH(request: Request) {
     }
     if (body && 'send_purchases_to_meta' in body) {
       updates.send_purchases_to_meta = Boolean(body.send_purchases_to_meta)
-    }
-    if (body && 'meta_ad_account_id' in body) {
-      const id = typeof body.meta_ad_account_id === 'string' ? body.meta_ad_account_id.trim() : ''
-      updates.meta_ad_account_id = id || null
     }
     // Empty string clears the override (falls back to the messaging
     // token); omitting the field entirely leaves whatever's saved

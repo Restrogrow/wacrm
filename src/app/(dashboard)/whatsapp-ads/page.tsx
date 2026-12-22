@@ -5,7 +5,7 @@
 // card already shows) and, for admins, what they converted into
 // (meta_purchase_events, migration 110). No plan gate — mirrors Reports.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlarmClock, Lock, Megaphone, MessageCircle, Target, TrendingDown } from 'lucide-react'
 
 import { EmptyState } from '@/components/dashboard/empty-state'
@@ -14,6 +14,7 @@ import { PageHero } from '@/components/layout/page-hero'
 import { RangePicker, type RangeSelection } from '@/components/reports/range-picker'
 import { Kpi, ReportPanel, SectionError } from '@/components/reports/report-panel'
 import { RequireRole } from '@/components/auth/require-role'
+import { AdPostPreview, FacebookConnectPanel } from '@/components/whatsapp-ads/facebook-connect-panel'
 import { useAuth } from '@/hooks/use-auth'
 import { formatCurrency } from '@/lib/currency'
 import { describeRange, presetRange, type ReportRange } from '@/lib/reports/range'
@@ -21,9 +22,10 @@ import type { WhatsAppAdsData } from '@/lib/whatsapp-ads/queries'
 
 type Section = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: WhatsAppAdsData }
 
-function useAdsData(range: ReportRange): Section {
+function useAdsData(range: ReportRange): [Section, () => void] {
   const [result, setResult] = useState<{ key: string; section: Section } | null>(null)
-  const key = `${range.from.toISOString()}|${range.to.toISOString()}`
+  const [nonce, setNonce] = useState(0)
+  const key = `${range.from.toISOString()}|${range.to.toISOString()}|${nonce}`
 
   useEffect(() => {
     let cancelled = false
@@ -50,7 +52,8 @@ function useAdsData(range: ReportRange): Section {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
-  return result && result.key === key ? result.section : { state: 'loading' }
+  const refetch = useCallback(() => setNonce((n) => n + 1), [])
+  return [result && result.key === key ? result.section : { state: 'loading' }, refetch]
 }
 
 interface FunnelStage {
@@ -168,7 +171,7 @@ export default function WhatsAppAdsPage() {
   const { defaultCurrency } = useAuth()
   const [selection, setSelection] = useState<RangeSelection>({ kind: 'preset', days: 30 })
   const range = useMemo(() => (selection.kind === 'preset' ? presetRange(selection.days) : selection.range), [selection])
-  const section = useAdsData(range)
+  const [section, refetch] = useAdsData(range)
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
@@ -191,6 +194,12 @@ export default function WhatsAppAdsPage() {
 
       {section.state === 'ready' && (
         <>
+          <RequireRole min="admin" fallback={null}>
+            <ReportPanel icon={Megaphone} title="Facebook" subtitle="Page, posts and ad account for this funnel.">
+              <FacebookConnectPanel data={section.data.facebook} onChanged={refetch} />
+            </ReportPanel>
+          </RequireRole>
+
           <ReportPanel
             icon={TrendingDown}
             title="Full funnel"
@@ -198,7 +207,7 @@ export default function WhatsAppAdsPage() {
             note={
               section.data.spend
                 ? undefined
-                : 'Add a Meta ad account ID in Settings → WhatsApp to see real ad spend and ROAS here.'
+                : 'Connect a Facebook ad account above to see real ad spend and ROAS here.'
             }
           >
             <Funnel data={section.data} currency={defaultCurrency} />
@@ -251,7 +260,16 @@ export default function WhatsAppAdsPage() {
                   <tbody>
                     {section.data.ads.map((ad) => (
                       <tr key={ad.key} className="border-b border-border last:border-0">
-                        <td className="py-2 pr-4 text-foreground">{ad.label}</td>
+                        <td className="py-2 pr-4 text-foreground">
+                          {ad.post ? (
+                            <div className="space-y-1">
+                              <p>{ad.label}</p>
+                              <AdPostPreview post={ad.post} />
+                            </div>
+                          ) : (
+                            ad.label
+                          )}
+                        </td>
                         <td className="py-2 pr-4 text-right tabular-nums">{ad.leads.toLocaleString()}</td>
                         <td className="py-2 pr-4 text-right tabular-nums text-muted-foreground">
                           {ad.leads ? Math.round((ad.replied / ad.leads) * 100) : 0}%
