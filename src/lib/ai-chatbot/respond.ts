@@ -482,5 +482,33 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     }
   } catch (err) {
     console.error("[ai-chatbot] reply failed:", err);
+    // A silent failure here previously meant total silence for the
+    // customer with zero trace anywhere queryable — found live on a
+    // client account: AI credit was being spent (quota check passed)
+    // but nothing was ever generated or sent, for every message, for
+    // days, with no server-log access to diagnose it from. A graceful
+    // apology beats total silence even when the real cause is unknown.
+    const message = err instanceof Error ? err.message : String(err);
+    const db = supabaseAdmin();
+    try {
+      await engineSendText({
+        accountId: input.accountId,
+        userId: input.userId,
+        conversationId: input.conversationId,
+        contactId: input.contactId,
+        text: "Sorry, I'm having trouble replying right now — our team will follow up here shortly. 🙏",
+      });
+      await db
+        .from("conversations")
+        .update({ status: "pending", updated_at: new Date().toISOString() })
+        .eq("id", input.conversationId);
+    } catch (fallbackErr) {
+      console.error("[ai-chatbot] fallback after failure also failed:", fallbackErr);
+    }
+    db.from("ai_chatbot_errors")
+      .insert({ account_id: input.accountId, conversation_id: input.conversationId, error: message.slice(0, 2000) })
+      .then(({ error }) => {
+        if (error) console.error("[ai-chatbot] could not log chatbot error:", error.message);
+      });
   }
 }
