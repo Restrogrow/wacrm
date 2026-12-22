@@ -347,6 +347,13 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     });
     if (!result.ok) {
       console.error("[ai-chatbot] generate failed:", result.error);
+      // This is a normal early `return`, not a thrown exception — it
+      // never reached the outer catch's fallback/logging below, so an
+      // AI-generation failure (rate limit, malformed response, etc.)
+      // silently consumed quota and left the customer with nothing.
+      // Found live on a client account: every message failed exactly
+      // this way, for days, with zero trace anywhere queryable.
+      await reportChatbotFailure(db, input, result.error);
       return;
     }
 
@@ -482,33 +489,45 @@ export async function maybeReplyWithAI(input: ChatbotInbound): Promise<void> {
     }
   } catch (err) {
     console.error("[ai-chatbot] reply failed:", err);
-    // A silent failure here previously meant total silence for the
-    // customer with zero trace anywhere queryable — found live on a
-    // client account: AI credit was being spent (quota check passed)
-    // but nothing was ever generated or sent, for every message, for
-    // days, with no server-log access to diagnose it from. A graceful
-    // apology beats total silence even when the real cause is unknown.
     const message = err instanceof Error ? err.message : String(err);
-    const db = supabaseAdmin();
-    try {
-      await engineSendText({
-        accountId: input.accountId,
-        userId: input.userId,
-        conversationId: input.conversationId,
-        contactId: input.contactId,
-        text: "Sorry, I'm having trouble replying right now — our team will follow up here shortly. 🙏",
-      });
-      await db
-        .from("conversations")
-        .update({ status: "pending", updated_at: new Date().toISOString() })
-        .eq("id", input.conversationId);
-    } catch (fallbackErr) {
-      console.error("[ai-chatbot] fallback after failure also failed:", fallbackErr);
-    }
-    db.from("ai_chatbot_errors")
-      .insert({ account_id: input.accountId, conversation_id: input.conversationId, error: message.slice(0, 2000) })
-      .then(({ error }) => {
-        if (error) console.error("[ai-chatbot] could not log chatbot error:", error.message);
-      });
+    await reportChatbotFailure(supabaseAdmin(), input, message);
   }
+}
+
+/**
+ * A silent failure here previously meant total silence for the
+ * customer with zero trace anywhere queryable — found live on a
+ * client account: AI credit was being spent (quota check passed) but
+ * nothing was ever generated or sent, for every message, for days,
+ * with no server-log access to diagnose it from. A graceful apology
+ * beats total silence even when the real cause is unknown, and this
+ * runs on BOTH the outer catch (thrown exceptions) and a plain early
+ * `return` (e.g. generateChatbotReply itself reporting failure) —
+ * the latter never reached the former.
+ */
+async function reportChatbotFailure(
+  db: ReturnType<typeof supabaseAdmin>,
+  input: ChatbotInbound,
+  errorMessage: string,
+): Promise<void> {
+  try {
+    await engineSendText({
+      accountId: input.accountId,
+      userId: input.userId,
+      conversationId: input.conversationId,
+      contactId: input.contactId,
+      text: "Sorry, I'm having trouble replying right now — our team will follow up here shortly. 🙏",
+    });
+    await db
+      .from("conversations")
+      .update({ status: "pending", updated_at: new Date().toISOString() })
+      .eq("id", input.conversationId);
+  } catch (fallbackErr) {
+    console.error("[ai-chatbot] fallback after failure also failed:", fallbackErr);
+  }
+  db.from("ai_chatbot_errors")
+    .insert({ account_id: input.accountId, conversation_id: input.conversationId, error: errorMessage.slice(0, 2000) })
+    .then(({ error }) => {
+      if (error) console.error("[ai-chatbot] could not log chatbot error:", error.message);
+    });
 }
