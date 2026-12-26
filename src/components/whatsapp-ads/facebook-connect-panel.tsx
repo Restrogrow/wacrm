@@ -21,15 +21,12 @@ import {
 import type { FacebookConnectionData } from '@/lib/whatsapp-ads/queries'
 
 interface FbLoginResponse {
-  authResponse?: { code?: string }
+  authResponse?: { accessToken?: string }
   error_message?: string
 }
 interface MinimalFacebookSdk {
   init: (opts: { appId: string; autoLogAppEvents: boolean; xfbml: boolean; version: string }) => void
-  login: (
-    callback: (response: FbLoginResponse) => void,
-    opts: { scope: string; response_type: 'code'; override_default_response_type: true },
-  ) => void
+  login: (callback: (response: FbLoginResponse) => void, opts: { scope: string }) => void
 }
 
 // Deliberately not `declare global` here — src/components/settings/embedded-signup-button.tsx
@@ -102,8 +99,15 @@ export function FacebookConnectPanel({ data, onChanged }: FacebookConnectPanelPr
       const FB = await loadFacebookSdk(appId)
       FB.login(
         (response) => {
-          const code = response.authResponse?.code
-          if (!code) {
+          // Deliberately the default implicit flow (authResponse.accessToken),
+          // not response_type: 'code' — that requires the server-side token
+          // exchange to send back the exact redirect_uri the popup used
+          // internally, which FB.login's bare `scope` call (no Business
+          // Login config_id) doesn't expose, and Meta rejects the exchange
+          // with "Error validating verification code" otherwise. The SDK
+          // already did the OAuth dance; this token is ready to use.
+          const accessToken = response.authResponse?.accessToken
+          if (!accessToken) {
             toast.error(response.error_message || 'Facebook login was cancelled.')
             setConnecting(false)
             return
@@ -113,7 +117,7 @@ export function FacebookConnectPanel({ data, onChanged }: FacebookConnectPanelPr
               const res = await fetch('/api/whatsapp-ads/facebook-connect', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code }),
+                body: JSON.stringify({ accessToken }),
               })
               const body = await res.json().catch(() => ({}))
               if (!res.ok) {
@@ -127,7 +131,7 @@ export function FacebookConnectPanel({ data, onChanged }: FacebookConnectPanelPr
             }
           })()
         },
-        { scope: FB_LOGIN_SCOPE, response_type: 'code', override_default_response_type: true },
+        { scope: FB_LOGIN_SCOPE },
       )
     } catch {
       toast.error('Could not load Facebook — check your connection and try again.')

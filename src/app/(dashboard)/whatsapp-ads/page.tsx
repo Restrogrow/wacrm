@@ -89,7 +89,7 @@ function Funnel({ data, currency }: { data: WhatsAppAdsData; currency: string })
           label: 'Ad spend',
           value: null,
           locked: !data.isAdmin || !data.adAccountConnected,
-          lockedReason: data.isAdmin ? 'Add an ad account ID in Settings → WhatsApp' : 'Admins and owners only',
+          lockedReason: data.isAdmin ? 'Connect a Facebook ad account above' : 'Admins and owners only',
         },
     { label: 'Leads', value: data.totals.leads, hint: 'Messaged you from a Click-to-WhatsApp ad' },
     { label: 'Replied', value: data.totals.replied, hint: 'Got an answer, human or bot' },

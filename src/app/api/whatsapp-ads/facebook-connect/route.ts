@@ -3,9 +3,15 @@
 //
 // Completes the "Connect Facebook Page & Ad account" flow's first
 // step: the client-side FB.login popup (scope: pages_show_list,
-// pages_read_engagement, ads_read — see src/app/(dashboard)/whatsapp-ads/page.tsx)
-// hands back a short-lived authorization code. This exchanges it for
-// a long-lived user token, saves it, and returns the Pages and ad
+// pages_read_engagement, ads_read — see facebook-connect-panel.tsx)
+// hands back a short-lived USER access token directly (the default
+// implicit flow, authResponse.accessToken — deliberately not
+// response_type: 'code', which needs the server-side exchange to
+// resend the exact redirect_uri the popup used internally; a bare
+// `scope` FB.login call with no Business Login config_id doesn't
+// expose that, so Meta rejected it with "Error validating
+// verification code", confirmed live). This swaps the short-lived
+// token for a long-lived one, saves it, and returns the Pages and ad
 // accounts the user can pick from (the client still needs to call
 // POST /api/whatsapp-ads/facebook-select to actually choose one).
 // ============================================================
@@ -14,32 +20,20 @@ import { NextResponse } from 'next/server'
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { exchangeCodeForToken } from '@/lib/whatsapp/meta-api'
 import { encrypt } from '@/lib/whatsapp/encryption'
 import { exchangeForLongLivedToken, fetchFacebookPages, fetchAdAccountsList } from '@/lib/whatsapp-ads/facebook-connect'
 
 export async function POST(request: Request) {
   try {
     const ctx = await requireRole('admin')
-    const body = (await request.json().catch(() => null)) as { code?: unknown } | null
-    const code = typeof body?.code === 'string' ? body.code : ''
-    if (!code) return NextResponse.json({ error: 'Missing authorization code' }, { status: 400 })
+    const body = (await request.json().catch(() => null)) as { accessToken?: unknown } | null
+    const shortLivedToken = typeof body?.accessToken === 'string' ? body.accessToken : ''
+    if (!shortLivedToken) return NextResponse.json({ error: 'Missing Facebook access token' }, { status: 400 })
 
     const appId = process.env.META_APP_ID
     const appSecret = process.env.META_APP_SECRET
     if (!appId || !appSecret) {
       return NextResponse.json({ error: 'Facebook connect is not configured on this server.' }, { status: 503 })
-    }
-
-    let shortLivedToken: string
-    try {
-      const exchanged = await exchangeCodeForToken({ code, appId, appSecret })
-      shortLivedToken = exchanged.accessToken
-    } catch (err) {
-      return NextResponse.json(
-        { error: err instanceof Error ? err.message : 'Failed to exchange Facebook authorization code' },
-        { status: 400 },
-      )
     }
 
     const longLived = await exchangeForLongLivedToken({ shortLivedToken, appId, appSecret })
