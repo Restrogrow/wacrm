@@ -25,6 +25,44 @@ export interface BlogPost {
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: 'shared-whatsapp-team-inbox',
+    title: 'Shared WhatsApp Team Inbox: How Multiple Agents Use One Number Without Crossed Wires',
+    seoTitle: 'Shared WhatsApp Team Inbox for Multiple Agents',
+    description:
+      'One WhatsApp Business number, several agents — the failure mode is two people replying to the same customer. How conversation assignment, internal notes and routing fix it.',
+    category: 'WhatsApp API',
+    datePublished: '2026-12-27',
+    readMinutes: 6,
+    cover: '/blog/shared-whatsapp-team-inbox/cover.webp',
+    coverAlt: 'A single WhatsApp conversation assigned to one agent while a second agent is held back',
+    keywords: [
+      'shared whatsapp inbox',
+      'whatsapp team inbox',
+      'multiple agents one whatsapp number',
+      'whatsapp business api team inbox',
+      'whatsapp crm for teams',
+    ],
+  },
+  {
+    slug: 'whatsapp-green-tick-verified-badge',
+    title: 'WhatsApp Green Tick: How Indian Businesses Actually Get the Verified Badge',
+    seoTitle: 'WhatsApp Green Tick Verification Guide (India)',
+    description:
+      'The green tick is not the same as WhatsApp Business API approval — it is a separate, subjective Meta review of brand notability. What it needs, and why many compliant numbers never get it.',
+    category: 'WhatsApp API',
+    datePublished: '2026-12-27',
+    readMinutes: 5,
+    cover: '/blog/whatsapp-green-tick-verified-badge/cover.webp',
+    coverAlt: 'A WhatsApp Business profile name with a green verified checkmark badge next to it',
+    keywords: [
+      'whatsapp green tick',
+      'whatsapp verified badge',
+      'official business account whatsapp',
+      'whatsapp business verification india',
+      'get whatsapp green tick',
+    ],
+  },
+  {
     slug: 'whatsapp-abandoned-cart-recovery',
     title: 'Abandoned Cart Recovery on WhatsApp: From a Reminder Link to a Chat-Native Checkout',
     seoTitle: 'WhatsApp Abandoned Cart Recovery (India)',
