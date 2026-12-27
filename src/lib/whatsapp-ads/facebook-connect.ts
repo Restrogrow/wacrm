@@ -14,9 +14,10 @@ const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`
 
 type GraphResult<T> = { ok: true; data: T } | { ok: false; error: string }
 
-async function graphGet<T>(path: string, token: string, fields: string): Promise<GraphResult<T>> {
+async function graphGet<T>(path: string, token: string, fields: string, extraParams?: Record<string, string>): Promise<GraphResult<T>> {
   try {
-    const url = `${GRAPH_API_BASE}${path}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`
+    const params = new URLSearchParams({ fields, access_token: token, ...extraParams })
+    const url = `${GRAPH_API_BASE}${path}?${params.toString()}`
     const res = await fetch(url)
     const body = await res.json().catch(() => null)
     if (!res.ok || !body) {
@@ -148,7 +149,7 @@ function toFacebookPost(p: PostApiShape): FacebookPost {
 
 /** GET /{page-id}/posts — the Page's latest posts (pages_read_engagement). */
 export async function fetchPagePosts(pageId: string, pageAccessToken: string, limit = 10): Promise<GraphResult<FacebookPost[]>> {
-  const result = await graphGet<PagePostsApiResponse>(`/${pageId}/posts`, pageAccessToken, `${POST_FIELDS}&limit=${limit}`)
+  const result = await graphGet<PagePostsApiResponse>(`/${pageId}/posts`, pageAccessToken, POST_FIELDS, { limit: String(limit) })
   if (!result.ok) return result
   return { ok: true, data: (result.data.data ?? []).map(toFacebookPost) }
 }
