@@ -7,6 +7,7 @@ import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
 import { cn } from "@/lib/utils";
+import { renderTemplateBody } from "@/lib/whatsapp/template-render";
 import { CallButton } from "@/components/calls/call-button";
 import { SendFormButton } from "@/components/inbox/send-form-button";
 import { OrderButton } from "@/components/inbox/order-button";
@@ -68,13 +69,6 @@ interface ReplyDraft {
   id: string;
   authorLabel: string;
   preview: string;
-}
-
-function renderTemplateBody(body: string, params: string[]): string {
-  return body.replace(/\{\{(\d+)\}\}/g, (_, raw) => {
-    const idx = Number(raw) - 1;
-    return params[idx] ?? `{{${raw}}}`;
-  });
 }
 
 /** Messages fetched per page (newest first, shown oldest → newest). */

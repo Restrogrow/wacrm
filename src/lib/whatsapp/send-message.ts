@@ -39,6 +39,8 @@ import {
 } from '@/lib/whatsapp/phone-utils';
 import type { MessageTemplate } from '@/types';
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard';
+import { renderTemplateBody } from '@/lib/whatsapp/template-render';
+import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder';
 import { accountCanSend } from '@/lib/billing/server';
 import { PLAN_EXPIRED_MESSAGE } from '@/lib/billing/plans';
 import {
@@ -503,9 +505,24 @@ export async function sendMessageToConversation(
     templateRow = data ?? null;
   }
 
+  // Every integration (Shopify, broadcasts, Calendly, webhooks, …) sends
+  // a template without ever passing `contentText` — only the inbox's own
+  // compose box renders the body client-side first. Without this, those
+  // sends persisted with content_text: null, so the inbox message bubble
+  // and conversation preview showed nothing for what was actually said.
+  // Reconstruct it from the same template row + params Meta itself sent.
+  const resolvedContentText =
+    contentText ??
+    (messageType === 'template' && templateRow
+      ? renderTemplateBody(
+          templateRow.body_text,
+          (templateMessageParams as SendTimeParams | undefined)?.body ?? templateParams ?? [],
+        )
+      : null);
+
   // Billing hold (Meta can't charge the business): templates wait in
   // held_messages instead of failing. Free replies still go out.
-  const hold = () => queueHeldMessage(accountId, { ...params, interactive });
+  const hold = () => queueHeldMessage(accountId, { ...params, contentText: resolvedContentText, interactive });
   if (messageType === 'template' && config.billing_hold_at && !params.releasingHeld) {
     return { messageId: await hold(), whatsappMessageId: '', held: true };
   }
@@ -637,7 +654,7 @@ export async function sendMessageToConversation(
     sender_type: params.senderType ?? 'agent',
     sender_id: senderId || null,
     content_type: messageType,
-    content_text: contentText || null,
+    content_text: resolvedContentText || null,
     // a buttons message's photo header; the inbox bubble shows it above the text
     media_url: mediaUrl || (interactive?.kind === 'buttons' ? interactive.header_image_url : null) || null,
     template_name: templateName || null,
@@ -671,7 +688,7 @@ export async function sendMessageToConversation(
   await db
     .from('conversations')
     .update({
-      last_message_text: contentText || `[${messageType}]`,
+      last_message_text: resolvedContentText || `[${messageType}]`,
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
