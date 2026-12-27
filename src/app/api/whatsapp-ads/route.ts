@@ -39,7 +39,14 @@ export async function GET(request: Request) {
 
     let spend: { amount: number; currency: string } | null = null
     let adAccountConnected = false
-    const facebook: FacebookConnectionData = { connected: false, page: null, posts: [], availablePages: null, availableAdAccounts: null }
+    const facebook: FacebookConnectionData = {
+      connected: false,
+      page: null,
+      posts: [],
+      availablePages: null,
+      availableAdAccounts: null,
+      adAccountId: null,
+    }
 
     if (db) {
       const { data: config } = await db
@@ -51,6 +58,7 @@ export async function GET(request: Request) {
         .maybeSingle()
       const adAccountId = config?.meta_ad_account_id as string | null | undefined
       adAccountConnected = !!adAccountId
+      facebook.adAccountId = adAccountId ?? null
       // Prefer the Facebook-connect user token (has ads_read from this
       // flow) over the older manual-override/WhatsApp tokens.
       const encryptedToken =

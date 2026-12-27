@@ -266,7 +266,11 @@ export function FacebookConnectPanel({ data, onChanged }: FacebookConnectPanelPr
         </div>
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-muted-foreground">Ad account</p>
-          <Select value="" onValueChange={(v) => v && selectAdAccount(v)} disabled={savingAdAccount}>
+          <Select
+            value={data.adAccountId ?? ''}
+            onValueChange={(v) => v && selectAdAccount(v)}
+            disabled={savingAdAccount}
+          >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Choose an ad account" />
             </SelectTrigger>

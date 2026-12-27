@@ -66,6 +66,8 @@ export interface FacebookConnectionData {
   /** Every Page/ad account the user can pick from — present whenever connected, so the picker can be reopened to switch later, not just right after connecting. */
   availablePages: FacebookPageOption[] | null;
   availableAdAccounts: FacebookAdAccountOption[] | null;
+  /** `whatsapp_config.meta_ad_account_id`, so the picker shows what's already chosen. */
+  adAccountId: string | null;
 }
 
 export interface WhatsAppAdsData {
