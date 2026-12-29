@@ -1,8 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => ({}) }));
+const calls: Array<{ table: string; op: string; values?: unknown }> = [];
+vi.mock('@/lib/flows/admin-client', () => ({
+  supabaseAdmin: () => ({
+    from(table: string) {
+      const builder: Record<string, unknown> = {
+        select: () => builder,
+        eq: () => builder,
+        insert: (values: unknown) => {
+          calls.push({ table, op: 'insert', values });
+          return builder;
+        },
+        update: (values: unknown) => {
+          calls.push({ table, op: 'update', values });
+          return builder;
+        },
+        single: async () => ({ data: { id: 'msg-row-1' }, error: null }),
+        then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(ok),
+      };
+      return builder;
+    },
+  }),
+}));
 
-import { heldParams, isBillingError, PAYMENT_ERROR_CODE } from './billing-hold';
+import { heldParams, isBillingError, PAYMENT_ERROR_CODE, retryFailedMessage } from './billing-hold';
 
 describe('isBillingError', () => {
   it('matches the 131042 code', () => {
@@ -57,5 +78,32 @@ describe('heldParams', () => {
     } as never);
     expect(p).not.toHaveProperty('releasingHeld');
     expect(p).not.toHaveProperty('allowedTypes');
+  });
+});
+
+describe('retryFailedMessage', () => {
+  it('re-queues the message for the release cron without a billing hold', async () => {
+    calls.length = 0;
+    await retryFailedMessage('acct-1', 'msg-row-1', {
+      conversationId: 'conv-1',
+      messageType: 'template',
+      templateName: 'order_update',
+    });
+
+    expect(calls.some((c) => c.table === 'whatsapp_config')).toBe(false);
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        table: 'messages',
+        op: 'update',
+        values: expect.objectContaining({ status: 'sending', message_id: null }),
+      }),
+    );
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        table: 'held_messages',
+        op: 'insert',
+        values: expect.objectContaining({ account_id: 'acct-1', message_row_id: 'msg-row-1' }),
+      }),
+    );
   });
 });

@@ -177,6 +177,18 @@ export async function holdFailedMessage(accountId: string, messageRowId: string,
   await queueHeldMessage(accountId, sendParams, messageRowId);
 }
 
+/**
+ * Put a message Meta failed for a temporary reason (rate limit, a Meta
+ * hiccup — see isTransientSendError in lib/broadcasts/scheduled.ts) back
+ * in line for the same release cron, without putting the whole account
+ * on a billing hold. The release job's own 5-attempt cap (see
+ * billing-hold-process.ts) gives up and marks the message failed again
+ * if Meta keeps rejecting it.
+ */
+export async function retryFailedMessage(accountId: string, messageRowId: string, sendParams: HeldParams): Promise<void> {
+  await queueHeldMessage(accountId, sendParams, messageRowId);
+}
+
 /** Put a broadcast recipient Meta failed with 131042 back to pending. */
 export async function holdFailedRecipient(
   db: SupabaseClient,

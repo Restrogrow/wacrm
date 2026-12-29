@@ -31,6 +31,27 @@ const PILL_STYLE: Record<Pill, { label: string; className: string }> = {
 // adding to it rather than letting it go stale.
 const LOG: LogDay[] = [
   {
+    date: '29 Dec 2026',
+    items: [
+      {
+        pill: 'shipped',
+        title: 'Failed WhatsApp template messages now retry themselves',
+        desc: (
+          <>
+            A client flagged that order-placed and utility/marketing messages sometimes fail with no automatic
+            recovery. Checked first: the daily sent/delivered/read/failed breakdown they wanted already exists
+            at <code>/reports</code>, per account. What was genuinely missing was retry — reused the existing
+            billing-hold release machinery (same cron, same 5-attempt cap) so a message Meta fails for a
+            temporary reason (rate limit, a Meta-side hiccup) gets automatically re-queued and resent, instead
+            of just sitting there failed. Non-temporary failures (bad template, number not on WhatsApp, policy)
+            still fail immediately, unchanged. Broadcasts already have their own retry/backoff and weren&apos;t
+            touched.
+          </>
+        ),
+      },
+    ],
+  },
+  {
     date: '27 Dec 2026',
     items: [
       {

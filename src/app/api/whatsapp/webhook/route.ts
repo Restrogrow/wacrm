@@ -47,9 +47,11 @@ import {
   holdFailedMessage,
   holdFailedRecipient,
   isBillingError,
+  retryFailedMessage,
   startBillingHold,
   type HeldParams,
 } from '@/lib/whatsapp/billing-hold'
+import { isTransientSendError } from '@/lib/broadcasts/scheduled'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -557,6 +559,34 @@ async function holdOnPaymentFailure(wamid: string): Promise<boolean> {
   return handled
 }
 
+/**
+ * A message Meta accepted, then failed for a temporary reason (rate
+ * limit, a Meta-side hiccup — never a 131042 billing problem, that's
+ * handled above): re-queue it from its stored send_params, same
+ * machinery as a billing-hold release minus the account-wide hold.
+ * Broadcasts have their own retry/backoff (lib/broadcasts/scheduled.ts)
+ * and are left alone here. Returns false when there's nothing to retry
+ * from (no send_params stored, or migration 091 not applied), so the
+ * normal "failed" handling runs.
+ */
+async function retryTransientFailure(wamid: string): Promise<boolean> {
+  const db = supabaseAdmin()
+  const { data, error } = await db
+    .from('messages')
+    .select('id, send_params, conversations(account_id)')
+    .eq('message_id', wamid)
+  if (error) return false // migration 091 not applied
+
+  let handled = false
+  for (const row of (data ?? []) as Array<{ id: string; send_params?: HeldParams | null; conversations: unknown }>) {
+    const accountId = (row.conversations as { account_id?: string } | null)?.account_id
+    if (!accountId || !row.send_params) continue
+    await retryFailedMessage(accountId, row.id, row.send_params)
+    handled = true
+  }
+  return handled
+}
+
 async function handleStatusUpdate(status: {
   id: string
   status: string
@@ -573,6 +603,18 @@ async function handleStatusUpdate(status: {
   // 131042 = Meta couldn't charge the business. Don't fail the message:
   // hold the account and put it back in line (billing-hold.ts).
   if (failure && isBillingError(failure.code) && (await holdOnPaymentFailure(status.id))) return
+
+  // A temporary Meta-side error (rate limit, hiccup): retry automatically
+  // instead of leaving it failed. Non-transient failures (bad template,
+  // number not on WhatsApp, policy, …) fall through to the normal
+  // "failed" handling below, unchanged.
+  if (
+    failure &&
+    !isBillingError(failure.code) &&
+    isTransientSendError(`${failure.code ?? ''} ${failure.title ?? failure.message ?? ''}`) &&
+    (await retryTransientFailure(status.id))
+  )
+    return
 
   if (failure) {
     console.error('[whatsapp] message failed', status.id, failure.code, failure.title ?? failure.message)
